@@ -1003,10 +1003,16 @@
       });
       p.dataset.testid = "diagnosis-body";
       diagnosisPanel.append(p);
+      document.dispatchEvent(new CustomEvent("athena:execution-diagnosed", {
+        detail: { execution: row || null, operationId: draft?.operation_id || null }
+      }));
       return;
     }
     const block = row.result && row.result.diagnosis;
     diag.renderDiagnosis(diagnosisPanel, block || null);
+    document.dispatchEvent(new CustomEvent("athena:execution-diagnosed", {
+      detail: { execution: row, operationId: draft?.operation_id || null }
+    }));
   }
 
   async function loadLatestDiagnosis(bundleId) {

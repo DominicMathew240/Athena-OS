@@ -164,6 +164,21 @@ urlpatterns = [
         name="operation-learning-example-status",
     ),
     path(
+        "api/operations/<uuid:operation_id>/review-queue",
+        example_views.operation_review_queue,
+        name="operation-review-queue",
+    ),
+    path(
+        "api/operations/<uuid:operation_id>/review-queue/bulk",
+        example_views.operation_review_queue_bulk,
+        name="operation-review-queue-bulk",
+    ),
+    path(
+        "api/operations/<uuid:operation_id>/learning-splits",
+        example_views.operation_learning_splits,
+        name="operation-learning-splits",
+    ),
+    path(
         "api/operation-drafts/<uuid:draft_id>/recording",
         recording_views.operation_recording,
         name="operation-recording",

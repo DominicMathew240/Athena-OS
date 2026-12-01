@@ -22,8 +22,10 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 from django.db import IntegrityError, transaction
+from django.db.models import Count, Q
 from django.utils import timezone
 
+from ..datasets.manifest import opaque_user
 from ..models import (
     Operation,
     OperationEvent,
@@ -89,15 +91,19 @@ def _event_key(identity: dict | None) -> str:
 
 
 def serialize_example(row: OperationLearningExample) -> dict[str, Any]:
+    recording = row.recording
+    site = row.site
     return {
         "schema": SCHEMA,
         "id": str(row.id),
         "operation_id": str(row.operation_id),
         "site_id": str(row.site_id),
+        "site_name": site.name if site else "",
         "execution_id": str(row.execution_id) if row.execution_id else None,
         "event_id": str(row.event_id) if row.event_id else None,
         "recording_id": str(row.recording_id) if row.recording_id else None,
         "recording_sha256": row.recording_sha256,
+        "source_label": recording.filename if recording else row.recording_sha256[:12],
         "bundle_sha256": row.bundle_sha256 or None,
         "time_pts": row.time_pts,
         "polarity": row.polarity,
@@ -107,8 +113,10 @@ def serialize_example(row: OperationLearningExample) -> dict[str, Any]:
         "evidence": row.evidence or {},
         "event_identity": row.event_identity or {},
         "note": row.note or "",
+        "author": opaque_user(row.created_by_id),
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "verified_at": row.verified_at.isoformat() if row.verified_at else None,
+        "verified_by": opaque_user(row.verified_by_id),
         "verified_by_id": row.verified_by_id,
     }
 
@@ -421,3 +429,155 @@ def list_examples(*, operation: Operation, status: str | None = None, polarity: 
     if polarity:
         qs = qs.filter(polarity=polarity)
     return list(qs.order_by("-created_at", "-id")[:500])
+
+
+DEFAULT_QUEUE_MAX_ITEMS = 20
+MAX_QUEUE_ITEMS = 50
+DEFAULT_MIN_SPACING_SECONDS = 1.0
+
+
+def queue_summary(operation: Operation) -> dict[str, int]:
+    """Counts separating pending proposals from verified truth and rejected items (T34)."""
+    agg = OperationLearningExample.objects.filter(operation=operation).aggregate(
+        candidate=Count("id", filter=Q(status=OperationLearningExample.STATUS_CANDIDATE)),
+        verified=Count("id", filter=Q(status=OperationLearningExample.STATUS_VERIFIED)),
+        rejected=Count("id", filter=Q(status=OperationLearningExample.STATUS_REJECTED)),
+        positive_verified=Count(
+            "id",
+            filter=Q(
+                status=OperationLearningExample.STATUS_VERIFIED,
+                polarity=OperationLearningExample.POLARITY_POSITIVE,
+            ),
+        ),
+        negative_verified=Count(
+            "id",
+            filter=Q(
+                status=OperationLearningExample.STATUS_VERIFIED,
+                polarity=OperationLearningExample.POLARITY_NEGATIVE,
+            ),
+        ),
+    )
+    return {key: int(agg[key] or 0) for key in ("candidate", "verified", "rejected", "positive_verified", "negative_verified")}
+
+
+def sample_review_queue(
+    *,
+    operation: Operation,
+    max_items: int = DEFAULT_QUEUE_MAX_ITEMS,
+    min_spacing_seconds: float = DEFAULT_MIN_SPACING_SECONDS,
+    include_dense: bool = False,
+    polarity: str | None = None,
+) -> dict[str, Any]:
+    """Sample pending candidates round-robin across recordings/kinds with temporal spacing (T34).
+
+    Keeps accepted truth (``verified``) strictly separate from pending proposals (``candidate``)
+    and prevents noisy bursts from flooding operators.
+    """
+    if isinstance(max_items, bool) or not isinstance(max_items, int) or max_items < 1 or max_items > MAX_QUEUE_ITEMS:
+        raise ExampleError(f"max_items must be an integer between 1 and {MAX_QUEUE_ITEMS}.")
+    if isinstance(min_spacing_seconds, bool) or not isinstance(min_spacing_seconds, (int, float)) or not math.isfinite(float(min_spacing_seconds)) or float(min_spacing_seconds) < 0:
+        raise ExampleError("min_spacing_seconds must be a finite number 0 or greater.")
+    if polarity is not None and polarity not in (
+        OperationLearningExample.POLARITY_POSITIVE,
+        OperationLearningExample.POLARITY_NEGATIVE,
+    ):
+        raise ExampleError("Polarity filter must be positive or negative.")
+
+    qs = (
+        OperationLearningExample.objects.filter(
+            operation=operation,
+            status=OperationLearningExample.STATUS_CANDIDATE,
+        )
+        .select_related("execution", "recording", "event", "site")
+        .order_by("recording_sha256", "time_pts", "id")
+    )
+    if polarity:
+        qs = qs.filter(polarity=polarity)
+
+    pending = list(qs)
+    total_pending = len(pending)
+    spacing = 0.0 if include_dense else float(min_spacing_seconds)
+
+    # Group by (recording_sha256, selection_kind) and filter dense near-duplicates per bucket.
+    buckets: dict[tuple[str, str], list[OperationLearningExample]] = {}
+    last_kept_time: dict[tuple[str, str], float] = {}
+    suppressed_nearby = 0
+    for row in pending:
+        key = (row.recording_sha256, row.selection_kind)
+        if spacing > 0 and key in last_kept_time and abs(row.time_pts - last_kept_time[key]) < spacing:
+            suppressed_nearby += 1
+            continue
+        last_kept_time[key] = row.time_pts
+        buckets.setdefault(key, []).append(row)
+
+    # Round-robin across buckets so every recording and kind is represented fairly.
+    ordered_keys = sorted(buckets.keys())
+    selected: list[OperationLearningExample] = []
+    indices = {key: 0 for key in ordered_keys}
+    remaining_eligible = sum(len(v) for v in buckets.values())
+    while len(selected) < max_items:
+        progressed = False
+        for key in ordered_keys:
+            idx = indices[key]
+            bucket = buckets[key]
+            if idx < len(bucket):
+                selected.append(bucket[idx])
+                indices[key] = idx + 1
+                progressed = True
+                if len(selected) >= max_items:
+                    break
+        if not progressed:
+            break
+
+    return {
+        "schema": "t34.review_queue.v1",
+        "counts": queue_summary(operation),
+        "items": [serialize_example(r) for r in selected],
+        "sampling_policy": {
+            "max_items": max_items,
+            "min_spacing_seconds": spacing,
+            "include_dense": bool(include_dense),
+            "strategy": "round_robin_by_recording_and_kind",
+            "total_pending": total_pending,
+            "eligible_after_spacing": remaining_eligible,
+            "shown": len(selected),
+            "suppressed_nearby": suppressed_nearby,
+            "truncated": remaining_eligible > len(selected),
+        },
+    }
+
+
+@transaction.atomic
+def bulk_set_example_status(
+    *,
+    operation: Operation,
+    user,
+    example_ids: list,
+    status: str,
+    note: str | None = None,
+) -> dict[str, Any]:
+    """Verify or reject a bounded batch of examples belonging to ``operation``."""
+    if status not in (
+        OperationLearningExample.STATUS_CANDIDATE,
+        OperationLearningExample.STATUS_VERIFIED,
+        OperationLearningExample.STATUS_REJECTED,
+    ):
+        raise ExampleError("Status must be candidate, verified, or rejected.")
+    if not isinstance(example_ids, list) or not example_ids or len(example_ids) > MAX_QUEUE_ITEMS:
+        raise ExampleError(f"Provide between 1 and {MAX_QUEUE_ITEMS} example ids.")
+
+    rows = list(
+        OperationLearningExample.objects.filter(operation=operation, id__in=example_ids).select_related(
+            "execution", "recording", "event", "site"
+        )
+    )
+    if len(rows) != len(set(str(x) for x in example_ids)):
+        raise ExampleError("One or more examples were not found on this operation.")
+
+    updated = [set_example_status(example=row, user=user, status=status, note=note) for row in rows]
+    return {
+        "schema": "t34.review_bulk_result.v1",
+        "updated_count": len(updated),
+        "examples": [serialize_example(row) for row in updated],
+        "counts": queue_summary(operation),
+    }

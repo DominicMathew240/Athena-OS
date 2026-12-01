@@ -11,6 +11,7 @@ from django.views.decorators.http import require_http_methods
 from .models import Operation, OperationExecution, OperationLearningExample, OperationSourceRecording
 from .operation_views import _error, _json_body, _no_store
 from .operations import examples as learning_examples
+from .operations import splits as learning_splits
 from .permissions import access
 
 
@@ -130,3 +131,76 @@ def learning_example_status(request: HttpRequest, example_id):
     except (TypeError, ValueError) as error:
         return _error(str(error) or "Could not update that example.")
     return _no_store(JsonResponse({"example": learning_examples.serialize_example(row)}))
+
+
+@access()
+@require_http_methods(["GET"])
+def operation_review_queue(request: HttpRequest, operation_id):
+    """Return bounded, burst-suppressed pending review queue and counts (T34)."""
+    operation = _owner_operation(request, operation_id)
+    try:
+        raw_max = (request.GET.get("max_items") or "").strip()
+        max_items = int(raw_max) if raw_max else learning_examples.DEFAULT_QUEUE_MAX_ITEMS
+        raw_spacing = (request.GET.get("min_spacing_seconds") or "").strip()
+        min_spacing = float(raw_spacing) if raw_spacing else learning_examples.DEFAULT_MIN_SPACING_SECONDS
+        include_dense = (request.GET.get("include_dense") or "").strip().lower() in ("1", "true", "yes")
+        polarity = (request.GET.get("polarity") or "").strip() or None
+        queue = learning_examples.sample_review_queue(
+            operation=operation,
+            max_items=max_items,
+            min_spacing_seconds=min_spacing,
+            include_dense=include_dense,
+            polarity=polarity,
+        )
+    except (TypeError, ValueError) as error:
+        return _error(str(error) or "Could not build the review queue.")
+    return _no_store(JsonResponse(queue))
+
+
+@access(POST="train")
+@require_http_methods(["POST"])
+def operation_review_queue_bulk(request: HttpRequest, operation_id):
+    """Verify or reject a batch of learning examples for one owned operation (T34)."""
+    operation = _owner_operation(request, operation_id)
+    try:
+        payload = _json_body(request)
+        if not isinstance(payload, dict):
+            raise ValueError("Send a JSON object.")
+        example_ids = payload.get("example_ids")
+        status = str(payload.get("status") or "")
+        note = payload.get("note")
+        if note is not None:
+            note = str(note)
+        result = learning_examples.bulk_set_example_status(
+            operation=operation,
+            user=request.user,
+            example_ids=example_ids,
+            status=status,
+            note=note,
+        )
+    except (TypeError, ValueError) as error:
+        return _error(str(error) or "Could not update those examples.")
+    return _no_store(JsonResponse(result))
+
+
+@access()
+@require_http_methods(["GET"])
+def operation_learning_splits(request: HttpRequest, operation_id):
+    """Return recording/session-aware train/val/test split manifest for verified examples (T35)."""
+    from .datasets.splits import SplitConfig
+
+    operation = _owner_operation(request, operation_id)
+    try:
+        grouping = (request.GET.get("grouping") or "").strip() or learning_splits.GROUPING_RECORDING
+        raw_seed = (request.GET.get("seed") or "").strip()
+        config = SplitConfig.from_payload({"seed": int(raw_seed)}) if raw_seed else SplitConfig.default()
+        include_items = (request.GET.get("include_items") or "1").strip().lower() not in ("0", "false", "no")
+        manifest = learning_splits.build_split_manifest(
+            operation=operation,
+            grouping=grouping,
+            split_config=config,
+            include_items=include_items,
+        )
+    except (TypeError, ValueError) as error:
+        return _error(str(error) or "Could not build dataset splits.")
+    return _no_store(JsonResponse(manifest))

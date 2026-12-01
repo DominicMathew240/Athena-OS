@@ -109,3 +109,25 @@ body[data-guide="off"] #guide-card { display: none; }
 .screen-canvas-event-list { margin: .35rem 0 0; padding-left: 1.2rem; font-size: 13px; color: var(--c-text-2); }
 .screen-actions { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; margin-top: .75rem; }
 .screen-actions .a-btn { margin-top: 0; }
+
+/* T34 + T35: Review queue & dataset split panel. */
+.rq-capture { margin: .65rem 0; padding: .65rem .75rem; border: 1px solid var(--c-line-strong); border-radius: var(--r-md); background: var(--c-surface-2); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; }
+.rq-capture .a-help, .rq-capture .a-btn { margin: 0; }
+.rq-summary { margin: .75rem 0; }
+.rq-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .55rem; }
+.rq-count-card { display: grid; gap: .15rem; padding: .6rem .7rem; border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); background: var(--c-surface-2); min-width: 0; }
+.rq-count-label { font-size: 12.5px; font-weight: 600; color: var(--c-text-2); }
+.rq-count-value { font: 700 22px/1.1 var(--font-mono); color: var(--c-text); }
+.rq-policy-line { margin-top: .5rem; margin-bottom: 0; }
+.rq-controls { display: grid; gap: .55rem; margin: .75rem 0; }
+.rq-tabs, .rq-filters, .rq-row-actions { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+.rq-tabs .a-btn, .rq-filters .a-btn, .rq-row-actions .a-btn { margin-top: 0; min-height: 36px; padding: .35rem .65rem; font-size: 13.5px; }
+.rq-select { width: auto; max-width: 100%; }
+.rq-dense { margin: 0; }
+.rq-negative, .rq-splits { margin-top: 1rem; padding-top: .85rem; border-top: 1px solid var(--c-line); }
+.rq-subheading { margin: 0 0 .35rem; font: 700 15px/1.25 var(--font-body); color: var(--c-text); }
+.rq-neg-form { display: grid; gap: .6rem; margin-top: .5rem; }
+.rq-neg-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .6rem; }
+.rq-num-input { max-width: 12rem; }
+.rq-splits-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .5rem .75rem; margin-bottom: .5rem; }
+.rq-split-note { margin-top: .4rem; margin-bottom: 0; }

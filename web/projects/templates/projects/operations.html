@@ -304,6 +304,18 @@
   <div id="release-area"></div>
   <div id="diagnosis-panel" class="op-diagnosis" data-testid="diagnosis-panel" hidden aria-live="polite"></div>
 </section>
+<section class="a-card step" id="review-queue-section" aria-labelledby="review-queue-heading" data-testid="review-queue-section" hidden>
+  <h2 class="a-h2" id="review-queue-heading">Review queue and training groups</h2>
+  <p class="a-help">Review proposed misses and extras before accepting them as verified truth. Pending proposals stay separate from accepted examples, and examples from the same recording or session always stay together in one group (Training, Checking, or Final test).</p>
+  <p id="review-queue-status" class="a-help" role="status" aria-live="polite"></p>
+  <p id="review-queue-error" class="a-error" role="alert"></p>
+  <div id="review-queue-capture" class="rq-capture" hidden></div>
+  <div id="review-queue-summary" class="rq-summary" data-testid="review-queue-summary"></div>
+  <div id="review-queue-controls" class="rq-controls"></div>
+  <ul id="review-queue-list" class="op-rows" data-testid="review-queue-list"></ul>
+  <div id="review-queue-negative-form" class="rq-negative"></div>
+  <div id="review-splits-panel" class="rq-splits" data-testid="review-splits-panel"></div>
+</section>
 <section class="a-card step" id="preflight-section" aria-labelledby="preflight-heading" hidden>
   <h2 class="a-h2" id="preflight-heading">Is this server ready?</h2>
   <p class="a-help">Before anything runs, Athena checks the parts of the environment an operation depends on. Each line says who can fix it and how; a missing part never looks like a queued test.</p>
@@ -318,4 +330,4 @@
   <div id="view-health-sources"></div>
 </section>
 {% endblock %}
-{% block scripts %}<script src="{% static 'projects/replay-surface.js' %}"></script><script src="{% static 'projects/operation-bays-util.js' %}"></script><script src="{% static 'projects/operation-line.js' %}"></script><script src="{% static 'projects/operation-bays.js' %}"></script><script src="{% static 'projects/operation-drafts.js' %}"></script><script src="{% static 'projects/operation-diagnosis.js' %}"></script><script src="{% static 'projects/operation-versions.js' %}"></script><script src="{% static 'projects/live-rtsp.js' %}"></script><script src="{% static 'projects/operation-setup-guide.js' %}"></script><script src="{% static 'projects/operation-preflight.js' %}"></script><script src="{% static 'projects/view-health.js' %}"></script>{% endblock %}
+{% block scripts %}<script src="{% static 'projects/replay-surface.js' %}"></script><script src="{% static 'projects/operation-bays-util.js' %}"></script><script src="{% static 'projects/operation-line.js' %}"></script><script src="{% static 'projects/operation-bays.js' %}"></script><script src="{% static 'projects/operation-drafts.js' %}"></script><script src="{% static 'projects/operation-diagnosis.js' %}"></script><script src="{% static 'projects/operation-versions.js' %}"></script><script src="{% static 'projects/operation-review-queue.js' %}"></script><script src="{% static 'projects/live-rtsp.js' %}"></script><script src="{% static 'projects/operation-setup-guide.js' %}"></script><script src="{% static 'projects/operation-preflight.js' %}"></script><script src="{% static 'projects/view-health.js' %}"></script>{% endblock %}
