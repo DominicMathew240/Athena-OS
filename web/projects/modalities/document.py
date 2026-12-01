@@ -315,7 +315,7 @@ class DocumentModalityPlugin(ModalityPlugin):
     asset_noun = "document table"
     annotation_kind = "document_fields"
 
-    def validate_upload(self, upload) -> dict[str, Any]:
+    def _parse_upload(self, upload) -> tuple[dict[str, Any], list[str], list[list[str]]]:
         check_not_empty(upload, "Document table files")
         if upload.size > MAX_DOCUMENT_BYTES:
             raise ValidationError("Each document table must be 50 MB or smaller.")
@@ -340,7 +340,7 @@ class DocumentModalityPlugin(ModalityPlugin):
                 "Save your document data as a CSV with a header row and try again."
             )
 
-        return {
+        metadata = {
             "filename": safe_filename(upload.name),
             "sha256": sha256,
             "size_bytes": size_bytes,
@@ -349,6 +349,25 @@ class DocumentModalityPlugin(ModalityPlugin):
             "columns": columns,
             "row_count": len(rows),
         }
+        return metadata, columns, rows
+
+    def validate_upload(self, upload) -> dict[str, Any]:
+        metadata, _, _ = self._parse_upload(upload)
+        return metadata
+
+    def validate_project_upload(self, upload, project) -> dict[str, Any]:
+        metadata, columns, rows = self._parse_upload(upload)
+        fields = parse_fields(getattr(project, "labels", []) or [])
+        if fields:
+            problems = cell_problems(columns, rows, fields, limit=MAX_CELL_PROBLEMS + 1)
+            metadata["cell_problems"] = problems[:MAX_CELL_PROBLEMS]
+            metadata["cell_problem_count"] = len(problems[:MAX_CELL_PROBLEMS])
+            metadata["cell_problems_truncated"] = len(problems) > MAX_CELL_PROBLEMS
+        else:
+            metadata["cell_problems"] = []
+            metadata["cell_problem_count"] = 0
+            metadata["cell_problems_truncated"] = False
+        return metadata
 
     def validate_annotation(self, payload, project) -> dict[str, Any]:
         if not isinstance(payload, dict) or set(payload) - {"label"}:

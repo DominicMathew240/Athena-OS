@@ -25,7 +25,10 @@ def feedback_corrections_import(request: HttpRequest, project_id) -> JsonRespons
     """Copy pictures with operator feedback into the project as Needs-review material (Labeler and above)."""
     project = image_project(project_id)
     payload = json_payload(request, allow_empty=True)
-    reject_unknown(payload, {"observation_ids"})
+    reject_unknown(payload, {"observation_ids", "transpose_rotated"})
     named = payload.get("observation_ids")
     ids = None if named is None else feedback_import.parse_observation_ids(named)
-    return no_store(JsonResponse(feedback_import.import_corrections(project, request.user, ids)))
+    transpose = payload.get("transpose_rotated", False)
+    if not isinstance(transpose, bool):
+        raise feedback_import.HttpError("transpose_rotated must be true or false.")
+    return no_store(JsonResponse(feedback_import.import_corrections(project, request.user, ids, transpose_rotated=transpose)))

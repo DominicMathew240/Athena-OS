@@ -335,3 +335,22 @@ class BulkReviewExplainsWhatItLeftTests(FeedbackAutoLabelBase):
         viewer = client_for(make_user("v", "viewer"))
         self.assertEqual(self.post(self.review_url, {"action": "reject", "preview": True}, client=viewer).status_code, 403)
         self.assertEqual(self.suggested(), 6)
+
+    def test_server_guard_excludes_or_blocks_unconfirmed_operator_feedback_accept(self) -> None:
+        # Confirm=False blocks accepting when operator-feedback boxes are in scope.
+        blocked = self.post(self.review_url, {"action": "accept", "confirm_operator_feedback": False})
+        self.assertEqual(blocked.status_code, 409)
+        self.assertEqual(blocked.json()["from_operator_feedback"], 2)
+        self.assertEqual(self.suggested(), 6)
+
+        # exclude_operator_feedback accepts only model proposals and leaves feedback boxes waiting.
+        body = self.review(action="accept", exclude_operator_feedback=True)
+        self.assertEqual(body["updated"], 4)
+        self.assertEqual(body["from_operator_feedback"], 0)
+        self.assertEqual(body["left_for_review"]["from_operator_feedback"], 2)
+        self.assertEqual(self.suggested(), 2)
+
+        # Explicitly confirming accepts the remaining operator-feedback boxes.
+        confirmed = self.review(action="accept", confirm_operator_feedback=True)
+        self.assertEqual(confirmed["updated"], 2)
+        self.assertEqual(self.suggested(), 0)

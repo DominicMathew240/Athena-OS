@@ -653,3 +653,38 @@ class TeachApiTests(DocumentTestBase):
         response = self.client.post(self.api("/training/runs"), data=json.dumps({}),
                                     content_type="application/json")
         self.assertEqual(response.status_code, 404)
+
+
+class UploadCellValidationTests(DocumentTestBase):
+    """Upload-time cell validation records problems on Asset.metadata without blocking comparison tables."""
+
+    def test_valid_upload_records_zero_cell_problems(self) -> None:
+        asset = self.upload_dataset(csv_bytes(document_rows(3)))
+        meta = asset["metadata"]
+        self.assertEqual(meta["cell_problem_count"], 0)
+        self.assertEqual(meta["cell_problems"], [])
+        self.assertFalse(meta["cell_problems_truncated"])
+
+    def test_bad_cells_are_recorded_non_blockingly_and_capped_at_twenty(self) -> None:
+        rows = document_rows(25)
+        for i, row in enumerate(rows):
+            row["amount"] = f"bad-{i}"
+        asset = self.upload_dataset(csv_bytes(rows))
+        meta = asset["metadata"]
+        self.assertEqual(meta["cell_problem_count"], 20)
+        self.assertEqual(len(meta["cell_problems"]), 20)
+        self.assertTrue(meta["cell_problems_truncated"])
+        self.assertEqual(meta["cell_problems"][0]["field"], "amount")
+        self.assertEqual(meta["cell_problems"][0]["row"], 1)
+
+    def test_console_exposes_document_upload_and_compare_surfaces(self) -> None:
+        page = self.client.get("/detectors")
+        self.assertEqual(page.status_code, 200)
+        html = page.content.decode()
+        for needle in (
+            'id="document-assets-panel"',
+            'id="document-upload-form"',
+            'id="document-list"',
+            'id="doc-compare-panel"',
+        ):
+            self.assertIn(needle, html)

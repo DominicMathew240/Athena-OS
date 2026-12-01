@@ -279,3 +279,168 @@ class OperationScreenTests(TestCase):
                 response = self._post_screen(configuration)
                 self.assertEqual(response.status_code, 400, response.content)
         self.assertEqual(OperationScreenVersion.objects.count(), before)
+
+    def test_optional_widgets_are_validated_retained_and_hashed(self):
+        cfg = {
+            **self._configuration(),
+            "widget_order": ["entries", "exits"],
+            "show_net_flow": True,
+            "show_bays": True,
+            "show_events": False,
+        }
+        created = self._post_screen(cfg)
+        self.assertEqual(created.status_code, 201, created.content)
+        body = created.json()["screen_version"]
+        self.assertEqual(body["configuration"], cfg)
+
+        bad = self._post_screen({**self._configuration(), "show_net_flow": "yes"})
+        self.assertEqual(bad.status_code, 400, bad.content)
+
+    def test_board_preview_returns_dashes_before_execution_and_ledger_counts_after(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.utils import timezone
+
+        from .models import (
+            GeometryVersion,
+            OperationDraft,
+            OperationEvent,
+            OperationExecution,
+            OperationReleaseBundle,
+            OperationSourceRecording,
+            PolicyVersion,
+            RecipeVersion,
+            SourceViewVersion,
+        )
+        from .operations.ledger import EventDraft, commit_events
+
+        url = f"/api/operations/{self.operation.id}/board-preview"
+        empty = self.client.get(url)
+        self.assertEqual(empty.status_code, 200)
+        empty_board = empty.json()["board"]
+        self.assertFalse(empty_board["available"])
+        self.assertFalse(empty_board["published"])
+        self.assertTrue(empty_board["replay_only"])
+        self.assertIsNone(empty_board["entries"])
+        self.assertIsNone(empty_board["exits"])
+        self.assertFalse(empty_board["net_crossings_is_occupancy"])
+
+        sv = SourceViewVersion.objects.create(
+            source=self.source,
+            version=1,
+            created_by=self.user,
+            configuration={"width": 640, "height": 480, "rotation": 0, "horizontal_flip": False, "vertical_flip": False},
+            configuration_sha256="a" * 64,
+        )
+        gv = GeometryVersion.objects.create(
+            operation=self.operation,
+            source_view_version=sv,
+            version=1,
+            created_by=self.user,
+            geometry={"line": self.line, "bays": []},
+            geometry_sha256="b" * 64,
+        )
+        rv = RecipeVersion.objects.create(
+            operation=self.operation,
+            recipe_key="people_counting",
+            version=1,
+            created_by=self.user,
+            configuration={"dead_band": 0.01, "confirmations": 2, "max_gap_seconds": 1.0, "comparison_tolerance_seconds": 0.5},
+            configuration_sha256="c" * 64,
+        )
+        pv = PolicyVersion.objects.create(
+            operation=self.operation,
+            version=1,
+            created_by=self.user,
+            configuration={"evidence_retention_days": 30, "max_coverage_gap_seconds": 5.0},
+            configuration_sha256="d" * 64,
+        )
+        draft = OperationDraft.objects.create(
+            created_by=self.user,
+            operation=self.operation,
+            name="Door draft",
+            line=self.line,
+            geometry_version=gv,
+            recipe_version=rv,
+            policy_version=pv,
+        )
+        bundle = OperationReleaseBundle.objects.create(
+            operation=self.operation,
+            draft=draft,
+            draft_revision=1,
+            number=1,
+            created_by=self.user,
+            snapshot={"component_pins": {"geometry": {"id": str(gv.id), "sha256": gv.geometry_sha256}}},
+            snapshot_sha256="e" * 64,
+        )
+        rec = OperationSourceRecording.objects.create(
+            source=self.source,
+            created_by=self.user,
+            storage_key="operation-recordings/test.mp4",
+            filename="clip.mp4",
+            sha256="f" * 64,
+            size_bytes=len(SimpleUploadedFile("clip.mp4", b"00").read()),
+            width=640,
+            height=480,
+            duration_seconds=5.0,
+        )
+        execution = OperationExecution.objects.create(
+            bundle=bundle,
+            recording=rec,
+            created_by=self.user,
+            bundle_sha256=bundle.snapshot_sha256,
+            recording_sha256=rec.sha256,
+            pins=bundle.snapshot["component_pins"],
+            status=OperationExecution.SUCCEEDED,
+            finished_at=timezone.now(),
+            result={
+                "detector": {"frame_count": 5},
+                "gap_accounting": {"within_policy": True},
+                "parking": {"final_counts": {"free": 2, "occupied": 1, "unknown": 1, "disabled": 0}},
+            },
+        )
+        commit_events(
+            execution,
+            [
+                EventDraft(
+                    kind=OperationEvent.KIND_DETECTOR,
+                    source=f"recording:{rec.id}",
+                    session=1,
+                    timestamp=1.0,
+                    payload={"direction": "negative_to_positive", "track_id": "t1"},
+                ),
+                EventDraft(
+                    kind=OperationEvent.KIND_DETECTOR,
+                    source=f"recording:{rec.id}",
+                    session=1,
+                    timestamp=2.5,
+                    payload={"direction": "negative_to_positive", "track_id": "t2"},
+                ),
+                EventDraft(
+                    kind=OperationEvent.KIND_DETECTOR,
+                    source=f"recording:{rec.id}",
+                    session=1,
+                    timestamp=4.0,
+                    payload={"direction": "positive_to_negative", "track_id": "t3"},
+                ),
+            ],
+        )
+
+        populated = self.client.get(url)
+        self.assertEqual(populated.status_code, 200)
+        board = populated.json()["board"]
+        self.assertTrue(board["available"])
+        self.assertFalse(board["published"])
+        self.assertEqual(board["entries"], 2)
+        self.assertEqual(board["exits"], 1)
+        self.assertEqual(board["net_crossings"], 1)
+        self.assertFalse(board["net_crossings_is_occupancy"])
+        self.assertEqual(board["bay_summary"]["free"], 2)
+        self.assertEqual(board["bay_summary"]["unknown"], 1)
+        self.assertFalse(board["bay_summary"]["unknown_is_free"])
+        self.assertEqual(len(board["recent_events"]), 3)
+        self.assertEqual(board["freshness"]["execution_id"], str(execution.id))
+
+        stranger = Client()
+        stranger.force_login(get_user_model().objects.create_user("board-stranger"))
+        self.assertEqual(stranger.get(url).status_code, 404)
+        self.assertEqual(self.client.get(url + "?bundle_id=not-a-uuid").status_code, 400)

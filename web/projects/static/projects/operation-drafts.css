@@ -103,3 +103,9 @@ body[data-guide="off"] #guide-card { display: none; }
 .screen-canvas-tile-value { font: 700 26px/1.1 var(--font-mono); color: var(--c-text); }
 .screen-canvas-tile-note { font-size: 12px; color: var(--c-text-3); }
 .screen-canvas-empty { margin: 0; padding: .5rem 0; font-size: 13.5px; color: var(--c-text-3); }
+.screen-preview-toggle { margin: .25rem 0 .55rem; font-size: 13px; }
+.screen-canvas-extras { display: grid; gap: .5rem; margin-top: .65rem; }
+.screen-canvas-extra { padding: .6rem .75rem; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: var(--c-surface-2); font-size: 13.5px; }
+.screen-canvas-event-list { margin: .35rem 0 0; padding-left: 1.2rem; font-size: 13px; color: var(--c-text-2); }
+.screen-actions { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; margin-top: .75rem; }
+.screen-actions .a-btn { margin-top: 0; }

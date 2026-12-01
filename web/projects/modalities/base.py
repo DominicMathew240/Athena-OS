@@ -67,6 +67,10 @@ class ModalityPlugin(ABC):
         the file and refuses the whole batch.
         """
 
+    def validate_project_upload(self, upload, project) -> dict[str, Any]:
+        """Validate an upload with project context (defaults to ``validate_upload``)."""
+        return self.validate_upload(upload)
+
     #: Extension used for storage keys, without the dot (e.g. "png"). Defaults to whatever
     #: ``validate_upload`` reported, which is correct for every real plugin.
     storage_suffix: str = ""

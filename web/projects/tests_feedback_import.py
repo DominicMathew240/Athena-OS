@@ -1050,3 +1050,71 @@ class ScanCountTests(FeedbackBase):
     def test_scanned_is_zero_when_nothing_is_waiting(self) -> None:
         body = self.listing()
         self.assertEqual((body["scanned"], body["total"]), (0, 0))
+
+
+class TransposeRotatedAndNegativeTests(FeedbackBase):
+    """M4 gaps: opt-in EXIF-upright import with aligned boxes, and verified-negative images in snapshots."""
+
+    def test_transpose_rotated_turns_exif_picture_upright_and_aligns_model_box(self) -> None:
+        # 40x30 stored image with orientation=6 (90 deg CW -> upright 30x40).
+        image = Image.new("RGB", (40, 30), color=(20, 40, 60))
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        buf = io.BytesIO()
+        image.save(buf, "JPEG", exif=exif)
+        res = self.run_image(self.app["id"], SimpleUploadedFile("rotated.jpg", buf.getvalue(), content_type="image/jpeg"))
+        self.assertEqual(res.status_code, 202, res.content)
+        oid = res.json()["observation_id"]
+        self.tp(oid, 0)
+        # Observation has default prediction box (0.1, 0.2, 0.3, 0.4) in stored 40x30 space.
+        # Under orientation 6: x' = 1 - (0.2 + 0.4) = 0.4, y' = 0.1, w' = 0.4, h' = 0.3.
+        body = self.do_import({"observation_ids": [oid], "transpose_rotated": True}).json()
+        self.assertEqual(len(body["imported"]), 1, body)
+        asset = self.imported_asset(oid)
+        self.assertEqual((asset.width, asset.height), (30, 40))
+        box = asset.annotations.get()
+        self.assertEqual(
+            (box.x, box.y, box.width, box.height),
+            (Decimal("0.4"), Decimal("0.1"), Decimal("0.4"), Decimal("0.3")),
+        )
+
+    def test_verified_negative_image_enters_snapshot_with_empty_boxes(self) -> None:
+        # One positive image so the project has a label/box, plus one feedback false-alarm image marked verified negative.
+        before = dataset_service.analyse(self.project, SPLIT)
+        before_images, before_boxes = len(before.assets), len(before.accepted)
+        pos = self.upload_asset("pos.png")
+        self.make_accepted_box(pos, "damaged")
+        oid = self.observe()
+        self.fp(oid, 0)
+        imported = self.do_import({"observation_ids": [oid]}).json()["imported"]
+        self.assertEqual(len(imported), 1)
+        neg_asset_id = imported[0]["asset_id"]
+
+        # Marking as verified negative works when there are 0 boxes and puts it in snapshots.
+        marked = self.post(self.api(f"/assets/{neg_asset_id}/negative"), {"verified_negative": True})
+        self.assertEqual(marked.status_code, 200, marked.content)
+        self.assertTrue(marked.json()["asset"]["metadata"]["verified_negative"])
+
+        snap = self.post(self.api("/datasets"), {}).json()["dataset"]
+        self.assertEqual(snap["counts"]["images"], before_images + 2)
+        self.assertEqual(snap["counts"]["boxes"], before_boxes + 1)
+        neg_entry = next(img for img in snap["manifest"]["images"] if img["asset_id"] == neg_asset_id)
+        self.assertEqual(neg_entry["boxes"], [])
+
+        # Refuses marking negative if the image has boxes.
+        conflict = self.post(self.api(f"/assets/{pos.id}/negative"), {"verified_negative": True})
+        self.assertEqual(conflict.status_code, 409)
+
+    def make_accepted_box(self, asset, label: str):
+        return BoxAnnotation.objects.create(
+            asset=asset, label=label, x="0.1", y="0.1", width="0.2", height="0.2",
+            origin=BoxAnnotation.ORIGIN_MANUAL, status=BoxAnnotation.STATUS_ACCEPTED,
+        )
+
+    def upload_asset(self, name: str):
+        buf = io.BytesIO()
+        Image.new("RGB", (40, 30), color=(90, 90, 90)).save(buf, "PNG")
+        up = SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+        res = self.client.post(self.api("/assets"), {"images": up})
+        self.assertEqual(res.status_code, 201, res.content)
+        return Asset.objects.get(pk=res.json()["assets"][0]["id"])

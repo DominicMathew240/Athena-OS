@@ -1090,3 +1090,19 @@ class SkipAndFailureTests(ComparisonBase):
             comparison.compare_with_approved(self.project, candidate, [object()], check=lambda: (calls.append(1), (_ for _ in ()).throw(TrainingCancelled("x"))))
         self.assertEqual((calls, ScriptA.calls), ([1], 0))
         self.assertEqual(ModelVersion.objects.get(pk=baseline.pk).stage, "approved")
+
+    def test_hung_baseline_comparison_times_out_cleanly_without_failing_run(self) -> None:
+        import time
+
+        self.baseline_in_use(self.dataset, self.t[:5])
+        evaluation, _ = synthetic_evaluation({"damaged": (40, 20, 0)})
+        candidate = comparison.Candidate(ScriptB(), None, evaluation, ["damaged"], self.dataset.manifest)
+
+        def slow_predict(*_args, **_kwargs):
+            time.sleep(0.3)
+            return ([], [])
+
+        with self.settings(TRAINING={"COMPARISON_TIMEOUT_SECONDS": 0.05}):
+            with mock.patch.object(ScriptA, "predict_split", side_effect=slow_predict):
+                result = comparison.compare_with_approved(self.project, candidate, [object()])
+        self.assertIsNone(result)

@@ -134,15 +134,16 @@ def _accepted_annotations(project: Project):
     )
 
 
-def content_fingerprint(project: Project) -> str:
+def content_fingerprint(project: Project, *, asset_id=None) -> str:
     """A hash of every accepted annotation (id, kind, data, last change) and its file's checksum.
 
     Same contract as the image service's fingerprint: two reads that return the same value saw
     the same accepted work, and ``create_version`` uses it to notice changes between looking
     and writing."""
-    rows = _accepted_annotations(project).values_list(
-        "id", "kind", "data", "updated_at", "asset__sha256"
-    )
+    qs = _accepted_annotations(project)
+    if asset_id is not None:
+        qs = qs.filter(asset_id=asset_id)
+    rows = qs.values_list("id", "kind", "data", "updated_at", "asset__sha256")
     digest = hashlib.sha256()
     for row in rows:
         digest.update(repr(row).encode())
@@ -162,26 +163,40 @@ def _generic_file_problem(found: validation.Problem | None) -> validation.Proble
     )
 
 
-def analyse(project: Project, config: splits.SplitConfig, *, use_cache: bool = False) -> GenericAnalysis:
+def analyse(
+    project: Project,
+    config: splits.SplitConfig,
+    *,
+    use_cache: bool = False,
+    asset_id=None,
+) -> GenericAnalysis:
     """Inspect a generic project without writing anything.
 
     Unlike the image path there is no ``file_check`` budget: every file is hashed on every
     analysis. ``use_cache`` (readiness only) lets file checks answer from the stat-keyed
     verification cache; creating a version never uses it."""
     kind = expected_annotation_kind(project)
-    accepted_rows = list(_accepted_annotations(project))
+    accepted_qs = _accepted_annotations(project)
+    assets_qs = project.assets.all()
+    if asset_id is not None:
+        accepted_qs = accepted_qs.filter(asset_id=asset_id)
+        assets_qs = assets_qs.filter(id=asset_id)
+    accepted_rows = list(accepted_qs)
     accepted: dict[Any, AssetAnnotation] = {}
     for annotation in accepted_rows:
         accepted.setdefault(annotation.asset_id, annotation)
-    suggested = AssetAnnotation.objects.filter(asset__project=project, status=SUGGESTED).count()
+    suggested_qs = AssetAnnotation.objects.filter(asset__project=project, status=SUGGESTED)
+    if asset_id is not None:
+        suggested_qs = suggested_qs.filter(asset_id=asset_id)
+    suggested = suggested_qs.count()
     analysis = GenericAnalysis(
         project=project,
         config=config,
         assets=[annotation.asset for annotation in accepted.values()],
         accepted=accepted,
         suggested=suggested,
-        assets_total=project.assets.count(),
-        fingerprint=content_fingerprint(project),
+        assets_total=assets_qs.count(),
+        fingerprint=content_fingerprint(project, asset_id=asset_id),
     )
     problems = analysis.problems
     problems.extend(validation.unsafe_label_problems(project.labels))
@@ -196,7 +211,7 @@ def analyse(project: Project, config: splits.SplitConfig, *, use_cache: bool = F
                 )
             )
     labelled_ids = [asset.id for asset in analysis.assets]
-    for asset in project.assets.exclude(id__in=labelled_ids):
+    for asset in assets_qs.exclude(id__in=labelled_ids):
         problems.append(
             validation.Problem("asset_without_accepted", "This file has no accepted label yet.", str(asset.id))
         )
@@ -318,17 +333,19 @@ def readiness_payload(analysis: GenericAnalysis) -> dict[str, Any]:
     }
 
 
-def create_version(analysis: GenericAnalysis, user) -> DatasetVersion:
+def create_version(analysis: GenericAnalysis, user, *, asset_id=None) -> DatasetVersion:
     """Freeze ``analysis`` as the next version. Caller has checked ``analysis.ready``.
 
     Same flow as the image service's ``create_version``: the project row is locked, the
     fingerprint must still match (nothing changed between looking and writing), and the whole
     write is one transaction, so a conflict leaves nothing behind."""
     project = analysis.project
+    if asset_id is None and len(analysis.assets) == 1 and project.assets.count() > 1:
+        asset_id = analysis.assets[0].id
     try:
         with transaction.atomic():
             Project.objects.select_for_update().get(pk=project.pk)
-            if content_fingerprint(project) != analysis.fingerprint:
+            if content_fingerprint(project, asset_id=asset_id) != analysis.fingerprint:
                 raise VersionConflict("Labels changed while the dataset was being checked. Please try again.")
             number = (project.dataset_versions.aggregate(top=Max("version"))["top"] or 0) + 1
             version = DatasetVersion(

@@ -572,6 +572,7 @@ class EveryRouteDeclaresItsRole(RoleBase):
         "api/operations/<uuid:operation_id>/policy-versions": {"POST": LABEL},
         "api/operations/<uuid:operation_id>/model-bindings": {"POST": LABEL},
         "api/operations/<uuid:operation_id>/screen-versions": {"POST": LABEL},
+        "api/operations/<uuid:operation_id>/board-preview": {},
         "api/operation-drafts/<uuid:draft_id>/release-bundles": {"POST": APPROVE},
         "api/operation-release-bundles/<uuid:bundle_id>/executions": {"POST": LABEL},
         "api/operation-executions/<uuid:execution_id>": {},
@@ -602,6 +603,7 @@ class EveryRouteDeclaresItsRole(RoleBase):
         "api/projects/<uuid:project_id>": {"PATCH": LABEL, "DELETE": TRAIN},
         "api/projects/<uuid:project_id>/assets": {"POST": LABEL},
         "api/projects/<uuid:project_id>/assets/<uuid:asset_id>": {"DELETE": LABEL},
+        "api/projects/<uuid:project_id>/assets/<uuid:asset_id>/negative": {"POST": LABEL},
         "api/projects/<uuid:project_id>/assets/<uuid:asset_id>/content": {},
         "api/projects/<uuid:project_id>/assets/<uuid:asset_id>/annotations": {"POST": LABEL},
         "api/projects/<uuid:project_id>/assets/<uuid:asset_id>/annotations/<uuid:annotation_id>": {

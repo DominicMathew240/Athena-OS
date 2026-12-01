@@ -198,7 +198,15 @@ def project_annotation_review(request: HttpRequest, project_id) -> JsonResponse:
     project = get_object_or_404(Project, id=project_id, modality="image")
     try:
         payload = _json_body(request)
-        if payload.keys() - {"action", "asset_id", "min_confidence", "ids", "preview"}:
+        if payload.keys() - {
+            "action",
+            "asset_id",
+            "min_confidence",
+            "ids",
+            "preview",
+            "exclude_operator_feedback",
+            "confirm_operator_feedback",
+        }:
             raise ValueError("Request contains an unsupported field.")
         action = payload.get("action")
         if action not in {"accept", "reject"}:
@@ -207,6 +215,12 @@ def project_annotation_review(request: HttpRequest, project_id) -> JsonResponse:
         if preview is not None and not isinstance(preview, bool):
             raise ValueError("preview must be true or false.")
         preview = bool(preview)
+        exclude_feedback = payload.get("exclude_operator_feedback")
+        if exclude_feedback is not None and not isinstance(exclude_feedback, bool):
+            raise ValueError("exclude_operator_feedback must be true or false.")
+        confirm_feedback = payload.get("confirm_operator_feedback")
+        if confirm_feedback is not None and not isinstance(confirm_feedback, bool):
+            raise ValueError("confirm_operator_feedback must be true or false.")
         in_scope = BoxAnnotation.objects.filter(
             asset__project=project, status=BoxAnnotation.STATUS_SUGGESTED
         )
@@ -224,6 +238,8 @@ def project_annotation_review(request: HttpRequest, project_id) -> JsonResponse:
             except ValueError as error:
                 raise ValueError("ids contains an invalid annotation id.") from error
         suggestions = in_scope
+        if exclude_feedback:
+            suggestions = suggestions.exclude(model_name__startswith=runner.FEEDBACK_BOX_SOURCE)
         if payload.get("min_confidence") is not None:
             suggestions = suggestions.filter(
                 confidence__gte=_number(payload, "min_confidence", 0, 0, 1)
@@ -232,6 +248,20 @@ def project_annotation_review(request: HttpRequest, project_id) -> JsonResponse:
         return JsonResponse({"error": str(error)}, status=400)
 
     selected = _review_counts(suggestions)
+    # Server-side bulk-accept guard when caller explicitly sets confirm_operator_feedback=False.
+    if (
+        action == "accept"
+        and not preview
+        and confirm_feedback is False
+        and selected["from_operator_feedback"] > 0
+    ):
+        return JsonResponse(
+            {
+                "error": "Some of these suggestions came from check-screen feedback. Confirm or exclude them before accepting.",
+                "from_operator_feedback": selected["from_operator_feedback"],
+            },
+            status=409,
+        )
     # Read before anything changes. Only a minimum-confidence filter can select fewer than the scope.
     left = _review_counts(in_scope.exclude(pk__in=suggestions.values("pk")))
     if preview:

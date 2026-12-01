@@ -62,6 +62,7 @@
           <a href="#labels-panel" data-panel="labels-panel">Labels</a>
           <a href="#image-assets-panel" data-panel="image-assets-panel"><span class="jump-label">Pictures</span><span class="jump-count" id="jump-corrections" hidden></span></a>
           <a href="#audio-assets-panel" data-panel="audio-assets-panel"><span class="jump-label">Sound clips</span></a>
+          <a href="#document-assets-panel" data-panel="document-assets-panel"><span class="jump-label">Document tables</span></a>
           <a href="#doc-compare-panel" data-panel="doc-compare-panel">Compare versions</a>
           <a href="#dataset-panel" data-panel="dataset-panel">Make a training set</a>
           <a href="#train-panel" data-panel="train-panel">Teach the computer</a>
@@ -134,7 +135,10 @@
             <ul class="corrections-skipped corrections-leftout" id="corrections-leftout" aria-label="Pictures added with some boxes left out" hidden></ul>
             <p class="asset-help" id="corrections-help" hidden>These pictures come in with the computer’s boxes marked Needs review. Nothing is used for teaching until a person accepts the boxes. The model in use is not changed.</p>
             <p class="gate-note" data-gate-note="label" hidden></p>
-            <div class="corrections-actions"><button class="secondary" id="corrections-import" type="button" data-needs="label" aria-describedby="corrections-help" hidden>Add corrected pictures for review</button></div>
+            <div class="corrections-actions">
+              <label class="inline-check" for="corrections-transpose" id="corrections-transpose-wrap" hidden><input id="corrections-transpose" type="checkbox" data-needs="label"><span>Turn camera-rotated pictures upright automatically</span></label>
+              <button class="secondary" id="corrections-import" type="button" data-needs="label" aria-describedby="corrections-help" hidden>Add corrected pictures for review</button>
+            </div>
             <div class="corrections-result" id="corrections-result" role="status" aria-live="polite" tabindex="-1"></div>
           </section>
           <p class="asset-status" id="asset-status" role="status" aria-live="polite"></p>
@@ -154,6 +158,19 @@
           <p class="form-error" id="audio-upload-error" role="alert"></p>
           <p class="asset-status" id="audio-asset-status" role="status" aria-live="polite"></p>
           <ul class="clip-list" id="clip-list" aria-label="Sound clips in this project"></ul>
+        </section>
+
+        <section class="panel asset-panel" id="document-assets-panel" aria-labelledby="document-assets-heading" hidden>
+          <h3 id="document-assets-heading">Document tables</h3>
+          <p class="panel-intro">Add a CSV table (or Excel .xlsx when this server can read it) and confirm one field name to include it in a snapshot.</p>
+          <p class="gate-note" data-gate-note="label" hidden></p>
+          <form class="asset-upload" id="document-upload-form" data-needs="label" aria-label="Add a document table to this project">
+            <label for="document-upload">Choose document table <span class="asset-help">One CSV or Excel (.xlsx) file up to 50 MB, with a header row of unique column names and at least one data row.</span><input id="document-upload" name="images" type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+            <button class="primary" id="upload-document" type="submit">Add document table</button>
+          </form>
+          <p class="form-error" id="document-upload-error" role="alert"></p>
+          <p class="asset-status" id="document-asset-status" role="status" aria-live="polite"></p>
+          <ul class="clip-list" id="document-list" aria-label="Document tables in this project"></ul>
         </section>
 
         <section class="panel doc-compare-panel" id="doc-compare-panel" aria-labelledby="doc-compare-heading" hidden>

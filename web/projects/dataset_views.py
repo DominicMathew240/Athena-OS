@@ -198,6 +198,15 @@ def project_datasets(request: HttpRequest, project_id) -> JsonResponse:
     return _no_store(JsonResponse({"dataset": dataset_data(version, include_manifest=True)}, status=201))
 
 
+def _parse_asset_id(raw) -> uuid.UUID | None:
+    if raw is None or raw == "":
+        return None
+    try:
+        return uuid.UUID(str(raw))
+    except (ValueError, TypeError, AttributeError) as error:
+        raise ValueError("asset_id must be a valid asset id.") from error
+
+
 def _generic_project_datasets(request: HttpRequest, project: Project) -> JsonResponse:
     """List / create dataset versions for a project whose data type has a labeling plugin."""
     if request.method == "GET":
@@ -207,13 +216,15 @@ def _generic_project_datasets(request: HttpRequest, project: Project) -> JsonRes
         )
 
     try:
-        config = splits.SplitConfig.from_payload(_json_payload(request))
+        payload = _json_payload(request)
+        asset_id = _parse_asset_id(payload.get("asset_id"))
+        config = splits.SplitConfig.from_payload({k: v for k, v in payload.items() if k != "asset_id"})
     except _HttpError as error:
         return JsonResponse({"error": str(error)}, status=error.status)
     except ValueError as error:
         return JsonResponse({"error": str(error)}, status=400)
 
-    analysis = generic_service.analyse(project, config)
+    analysis = generic_service.analyse(project, config, asset_id=asset_id)
     if not analysis.accepted:
         return JsonResponse(
             {"error": generic_service.NO_ACCEPTED_MESSAGE, "excluded": analysis.excluded}, status=400
@@ -229,7 +240,7 @@ def _generic_project_datasets(request: HttpRequest, project: Project) -> JsonRes
             status=422,
         )
     try:
-        version = generic_service.create_version(analysis, request.user)
+        version = generic_service.create_version(analysis, request.user, asset_id=asset_id)
     except generic_service.VersionConflict as error:
         return JsonResponse({"error": str(error)}, status=409)
     return _no_store(
@@ -245,10 +256,11 @@ def project_dataset_readiness(request: HttpRequest, project_id) -> JsonResponse:
     if generic_project is not None:
         try:
             config = _config_from_query(request.GET)
+            asset_id = _parse_asset_id(request.GET.get("asset_id"))
         except ValueError as error:
             return JsonResponse({"error": str(error)}, status=400)
         # Readiness is polled; let it use the stat-keyed cache. Version creation never does.
-        analysis = generic_service.analyse(generic_project, config, use_cache=True)
+        analysis = generic_service.analyse(generic_project, config, use_cache=True, asset_id=asset_id)
         return _no_store(JsonResponse(generic_service.readiness_payload(analysis)))
     project = _image_project(project_id)
     try:

@@ -1458,6 +1458,7 @@ def operation_screen_versions(request: HttpRequest, operation_id):
 
 
 _ALLOWED_WIDGET_ORDERS = (["entries", "exits"], ["exits", "entries"])
+_OPTIONAL_SCREEN_WIDGETS = ("show_net_flow", "show_bays", "show_events")
 
 
 def _widget_order(value):
@@ -1471,18 +1472,24 @@ def _widget_order(value):
 
 def _screen_configuration(value):
     fields = {"title", "show_entries", "show_exits"}
-    allowed = (fields, fields | {"widget_order"})
-    if not isinstance(value, dict) or value.keys() not in allowed:
+    allowed_optional = {"widget_order", *_OPTIONAL_SCREEN_WIDGETS}
+    if not isinstance(value, dict) or not fields.issubset(value.keys()) or (value.keys() - fields - allowed_optional):
         raise ValueError("Provide the board title and both metric toggles.")
     title = value["title"]
     if not isinstance(title, str) or not title.strip() or len(title.strip()) > 120:
         raise ValueError("Enter a board title of up to 120 characters.")
     if type(value["show_entries"]) is not bool or type(value["show_exits"]) is not bool:
         raise ValueError("Both metric toggles must be true or false.")
-    # Legacy payloads omit widget_order; do not invent a default so digests stay stable.
+    for opt in _OPTIONAL_SCREEN_WIDGETS:
+        if opt in value and type(value[opt]) is not bool:
+            raise ValueError("Optional board widget toggles must be true or false.")
+    # Legacy payloads omit widget_order and optional widgets; do not invent defaults so digests stay stable.
     configuration = {"title": title.strip(), "show_entries": value["show_entries"], "show_exits": value["show_exits"]}
     if "widget_order" in value:
         configuration["widget_order"] = _widget_order(value["widget_order"])
+    for opt in _OPTIONAL_SCREEN_WIDGETS:
+        if opt in value:
+            configuration[opt] = value[opt]
     return configuration
 
 
@@ -1498,6 +1505,138 @@ def _screen_data(version):
         "sha256": version.configuration_sha256,
         "created_at": version.created_at.isoformat(),
     }
+
+
+@access()
+@require_http_methods(["GET"])
+def operation_board_preview(request: HttpRequest, operation_id):
+    """Read-only board data from the latest succeeded replay execution's durable ledger (T43).
+
+    Returns honest dash/unavailable defaults when no execution has succeeded yet, and keeps
+    ``net_crossings`` separate from occupancy and ``unknown`` bays separate from ``free``.
+    """
+    from .models import OperationEvent, OperationExecution
+    from .operations.ledger import unquantize_timestamp
+
+    operation = get_object_or_404(Operation, id=operation_id, created_by=request.user)
+    executions = OperationExecution.objects.filter(
+        bundle__operation=operation,
+        created_by=request.user,
+        status=OperationExecution.SUCCEEDED,
+    ).select_related("bundle", "recording")
+
+    bundle_id_raw = request.GET.get("bundle_id")
+    if bundle_id_raw:
+        try:
+            bundle_uuid = uuid.UUID(bundle_id_raw)
+        except (ValueError, TypeError):
+            return _error("Provide a valid release bundle id.")
+        executions = executions.filter(bundle_id=bundle_uuid)
+
+    execution = executions.order_by("-finished_at", "-created_at", "-id").first()
+    if execution is None:
+        return _no_store(
+            JsonResponse(
+                {
+                    "board": {
+                        "available": False,
+                        "replay_only": True,
+                        "published": False,
+                        "reason": "No completed replay test run yet. Preview counts stay as dashes (—).",
+                        "entries": None,
+                        "exits": None,
+                        "net_crossings": None,
+                        "net_crossings_is_occupancy": False,
+                        "bay_summary": None,
+                        "recent_events": [],
+                        "freshness": None,
+                    }
+                }
+            )
+        )
+
+    result = execution.result if isinstance(execution.result, dict) else {}
+    detector_ran = bool(result.get("detector"))
+    detector_rows = list(
+        OperationEvent.objects.filter(
+            execution=execution,
+            kind=OperationEvent.KIND_DETECTOR,
+        ).order_by("session", "timestamp", "identity_sha256")
+    )
+    entries = None
+    exits = None
+    net_crossings = None
+    recent_events = []
+    if detector_ran or detector_rows:
+        entries = 0
+        exits = 0
+        for row in detector_rows:
+            payload = row.payload if isinstance(row.payload, dict) else {}
+            direction = payload.get("direction")
+            if direction == "negative_to_positive":
+                entries += 1
+            elif direction == "positive_to_negative":
+                exits += 1
+        net_crossings = entries - exits
+        for row in detector_rows[-10:]:
+            payload = row.payload if isinstance(row.payload, dict) else {}
+            recent_events.append(
+                {
+                    "id": str(row.id),
+                    "direction": payload.get("direction") or "",
+                    "session": row.session,
+                    "timestamp_seconds": unquantize_timestamp(row.timestamp),
+                }
+            )
+        recent_events.reverse()
+
+    parking_result = result.get("parking") if isinstance(result.get("parking"), dict) else None
+    bay_summary = None
+    if parking_result:
+        counts = parking_result.get("final_counts") or parking_result.get("counts") or {}
+        if isinstance(counts, dict) and any(k in counts for k in ("free", "occupied", "unknown", "disabled")):
+            bay_summary = {
+                "free": int(counts.get("free", 0)),
+                "occupied": int(counts.get("occupied", 0)),
+                "unknown": int(counts.get("unknown", 0)),
+                "disabled": int(counts.get("disabled", 0)),
+                "unknown_is_free": False,
+            }
+
+    gap_accounting = result.get("gap_accounting") if isinstance(result.get("gap_accounting"), dict) else {}
+    freshness = {
+        "execution_id": str(execution.id),
+        "bundle_id": str(execution.bundle_id),
+        "bundle_number": execution.bundle.number,
+        "recording_id": str(execution.recording_id),
+        "recording_filename": execution.recording.filename,
+        "finished_at": execution.finished_at.isoformat() if execution.finished_at else None,
+        "coverage_status": gap_accounting.get("coverage_status") or ("complete" if gap_accounting.get("within_policy") else "unknown"),
+        "detector_ran": detector_ran,
+    }
+    return _no_store(
+        JsonResponse(
+            {
+                "board": {
+                    "available": bool(detector_ran or detector_rows or bay_summary is not None),
+                    "replay_only": True,
+                    "published": False,
+                    "reason": (
+                        None
+                        if (detector_ran or detector_rows or bay_summary is not None)
+                        else "Latest test run did not run a bound detector or parking bays; counts remain dashes (—)."
+                    ),
+                    "entries": entries,
+                    "exits": exits,
+                    "net_crossings": net_crossings,
+                    "net_crossings_is_occupancy": False,
+                    "bay_summary": bay_summary,
+                    "recent_events": recent_events,
+                    "freshness": freshness,
+                }
+            }
+        )
+    )
 
 
 @access(POST="approve")

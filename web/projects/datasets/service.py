@@ -127,6 +127,12 @@ def content_fingerprint(project: Project) -> str:
     digest = hashlib.sha256()
     for row in rows:
         digest.update(repr(row).encode())
+    for neg_id, neg_sha in (
+        project.assets.filter(metadata__verified_negative=True)
+        .order_by("id")
+        .values_list("id", "sha256")
+    ):
+        digest.update(repr(("neg", neg_id, neg_sha)).encode())
     return digest.hexdigest()
 
 
@@ -174,6 +180,9 @@ def analyse(
     assets: dict[Any, Asset] = {}
     for box in accepted:
         assets.setdefault(box.asset_id, box.asset)
+    if accepted:
+        for neg in project.assets.filter(metadata__verified_negative=True).order_by("id"):
+            assets.setdefault(neg.id, neg)
     images_total = project.assets.count()
     suggested = BoxAnnotation.objects.filter(asset__project=project, status=SUGGESTED).count()
     analysis = Analysis(

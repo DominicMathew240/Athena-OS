@@ -46,6 +46,7 @@ def training_settings() -> dict[str, Any]:
         "RUN_TIMEOUT_SECONDS": 6 * 3600,
         "STALE_HEARTBEAT_SECONDS": 600,
         "INFERENCE_TIMEOUT_SECONDS": 120,
+        "COMPARISON_TIMEOUT_SECONDS": 120,
         "INFERENCE_QUEUE_LIMIT": 50,
         "MAX_LOG_CHARS": 20_000,
         "SCRATCH_DIR": "",

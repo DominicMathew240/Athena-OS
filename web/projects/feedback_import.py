@@ -41,7 +41,7 @@ from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
 from django.db.models import OuterRef, Q, Subquery
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from . import permissions, views
 from .api_common import HttpError
@@ -169,6 +169,7 @@ class PlannedBox:
     geometry: dict[str, Decimal]
     confidence: float | None
     created_by_id: int | None
+    kind: str = "true_positive"
 
 
 @dataclass
@@ -222,7 +223,13 @@ def build_plan(project: Project, observation: ObservationRecord, records) -> Pla
             )
             continue
         plan.boxes.append(
-            PlannedBox(record.label, geometry, confidence if isinstance(confidence, (int, float)) else None, record.decided_by_id)
+            PlannedBox(
+                record.label,
+                geometry,
+                confidence if isinstance(confidence, (int, float)) else None,
+                record.decided_by_id,
+                kind=kind,
+            )
         )
     return plan
 
@@ -274,8 +281,50 @@ def _discard(storage_key: str) -> None:
         logger.warning("Could not remove %s after a failed import.", storage_key)
 
 
-def _load_picture(observation: ObservationRecord) -> tuple[bytes, dict[str, Any]] | str:
-    """The stored bytes and what the project's image gate says about them, or a reason code."""
+def _rotate_normalized_box(geometry: dict[str, Decimal], orientation: int) -> dict[str, Decimal]:
+    """Transform a normalized [0, 1] box from stored-pixel space into EXIF-transposed upright space."""
+    x, y, w, h = geometry["x"], geometry["y"], geometry["width"], geometry["height"]
+    one = Decimal(1)
+    if orientation == 2:
+        nx, ny, nw, nh = one - (x + w), y, w, h
+    elif orientation == 3:
+        nx, ny, nw, nh = one - (x + w), one - (y + h), w, h
+    elif orientation == 4:
+        nx, ny, nw, nh = x, one - (y + h), w, h
+    elif orientation == 5:
+        nx, ny, nw, nh = y, x, h, w
+    elif orientation == 6:
+        nx, ny, nw, nh = one - (y + h), x, h, w
+    elif orientation == 7:
+        nx, ny, nw, nh = one - (y + h), one - (x + w), h, w
+    elif orientation == 8:
+        nx, ny, nw, nh = y, one - (x + w), h, w
+    else:
+        nx, ny, nw, nh = x, y, w, h
+    return {
+        "x": nx.quantize(views.BOX_COORDINATE_QUANTUM),
+        "y": ny.quantize(views.BOX_COORDINATE_QUANTUM),
+        "width": nw.quantize(views.BOX_COORDINATE_QUANTUM),
+        "height": nh.quantize(views.BOX_COORDINATE_QUANTUM),
+    }
+
+
+def _upright_image_bytes(data: bytes, extension: str) -> bytes:
+    """Turn an EXIF-rotated image upright and re-encode it without rotation metadata."""
+    fmt = {"jpg": "JPEG", "png": "PNG", "webp": "WEBP"}[extension]
+    with Image.open(io.BytesIO(data)) as image:
+        transposed = ImageOps.exif_transpose(image)
+        if fmt == "JPEG" and transposed.mode not in ("RGB", "L"):
+            transposed = transposed.convert("RGB")
+        buf = io.BytesIO()
+        transposed.save(buf, format=fmt)
+        return buf.getvalue()
+
+
+def _load_picture(
+    observation: ObservationRecord, *, transpose_rotated: bool = False
+) -> tuple[bytes, dict[str, Any], int] | str:
+    """The stored bytes, image gate metadata, and applied EXIF orientation, or a reason code."""
     problem = _cheap_picture_problem(observation)
     if problem:
         return problem
@@ -297,11 +346,18 @@ def _load_picture(observation: ObservationRecord) -> tuple[bytes, dict[str, Any]
     if meta["sha256"] != observation.image_sha256:
         return "picture_changed_since_check"
     # Boxes from the model are in the stored pixels, boxes drawn on the check screen are in the picture as shown
-    # (turned upright). They only agree when nothing needs turning, so a picture that does is left out.
+    # (turned upright). Only transform when caller explicitly asks to turn rotated pictures upright.
     orientation = _camera_orientation(data)
     if orientation is not None and orientation != 1:
-        return "picture_rotated_by_camera"
-    return data, meta
+        if not transpose_rotated:
+            return "picture_rotated_by_camera"
+        try:
+            data = _upright_image_bytes(data, meta["extension"])
+            meta = views._validate_uploaded_image(SimpleUploadedFile(observation.filename or "image", data))
+        except (ValueError, OSError, UnidentifiedImageError):
+            return "picture_not_a_supported_image"
+        return data, meta, orientation
+    return data, meta, 1
 
 
 # -- one observation -------------------------------------------------------------------------
@@ -355,7 +411,9 @@ def _already(observation_id: str, observation_pk) -> Outcome:
     return Outcome(observation_id, reason="already_imported", asset_id=asset_id or None)
 
 
-def import_observation(project: Project, observation_id, user) -> Outcome:
+def import_observation(
+    project: Project, observation_id, user, *, transpose_rotated: bool = False
+) -> Outcome:
     """Pull one observation into ``project``. Its own transaction: one bad file never loses the others.
 
     Returns an ``Outcome``; it raises only on a genuine fault (disk, database), after removing any file it saved.
@@ -378,10 +436,10 @@ def import_observation(project: Project, observation_id, user) -> Outcome:
     if not records and decision is None:  # nothing per detection, and no reject / second look (or a later confirm)
         return Outcome(key, reason="no_feedback")
     plan = build_plan(project, observation, records)
-    loaded = _load_picture(observation)
+    loaded = _load_picture(observation, transpose_rotated=transpose_rotated)
     if isinstance(loaded, str):
         return Outcome(key, reason=loaded)
-    data, meta = loaded
+    data, meta, orientation = loaded
 
     person = user if getattr(user, "is_authenticated", False) else None
     asset_id = uuid.uuid4()
@@ -414,7 +472,11 @@ def import_observation(project: Project, observation_id, user) -> Outcome:
                     confidence=box.confidence,
                     model_name=f"{BOX_SOURCE_NAME} (model v{model.version})",
                     created_by_id=box.created_by_id,
-                    **box.geometry,
+                    **(
+                        _rotate_normalized_box(box.geometry, orientation)
+                        if orientation != 1 and box.kind == "true_positive"
+                        else box.geometry
+                    ),
                 )
                 for box in plan.boxes
             ]
@@ -595,14 +657,19 @@ def parse_observation_ids(value: Any) -> list[uuid.UUID]:
     return list(dict.fromkeys(parsed))
 
 
-def import_corrections(project: Project, user, observation_ids: list[uuid.UUID] | None = None) -> dict[str, Any]:
+def import_corrections(
+    project: Project, user, observation_ids: list[uuid.UUID] | None = None, *, transpose_rotated: bool = False
+) -> dict[str, Any]:
     unimportable: list[Outcome] = []
     if observation_ids is None:
         waiting, _, _ = _waiting(project)
         observation_ids = [observation.pk for observation, reason in waiting if reason is None][:IMPORT_BATCH_LIMIT]
         # Name every result that cannot be pulled in and why (the upload rule), without spending the batch on it.
         unimportable = [Outcome(str(observation.pk), reason=reason) for observation, reason in waiting if reason]
-    outcomes = [import_observation(project, observation_id, user) for observation_id in observation_ids]
+    outcomes = [
+        import_observation(project, observation_id, user, transpose_rotated=transpose_rotated)
+        for observation_id in observation_ids
+    ]
     imported = [outcome for outcome in outcomes if outcome.imported]
     left_out = [outcome for outcome in outcomes if not outcome.imported] + unimportable
     remaining = sum(1 for _, reason in _waiting(project)[0] if reason is None)

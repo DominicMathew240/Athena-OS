@@ -197,10 +197,21 @@ def _with_label_counts(projects):
 
 
 def _assets_with_counts(project: Project):
+    if image_project_uses_boxes(project):
+        return project.assets.annotate(
+            accepted_boxes=Count("annotations", filter=Q(annotations__status=BoxAnnotation.STATUS_ACCEPTED)),
+            pending_boxes=Count("annotations", filter=Q(annotations__status=BoxAnnotation.STATUS_SUGGESTED)),
+        ).order_by("created_at", "id")  # annotate(Count) ignores Meta.ordering, so say it here: a stable list after reload
     return project.assets.annotate(
-        accepted_boxes=Count("annotations", filter=Q(annotations__status=BoxAnnotation.STATUS_ACCEPTED)),
-        pending_boxes=Count("annotations", filter=Q(annotations__status=BoxAnnotation.STATUS_SUGGESTED)),
-    ).order_by("created_at", "id")  # annotate(Count) ignores Meta.ordering, so say it here: a stable list after reload
+        accepted_boxes=Count(
+            "asset_annotations",
+            filter=Q(asset_annotations__status=AssetAnnotation.STATUS_ACCEPTED),
+        ),
+        pending_boxes=Count(
+            "asset_annotations",
+            filter=Q(asset_annotations__status=AssetAnnotation.STATUS_SUGGESTED),
+        ),
+    ).order_by("created_at", "id")
 
 
 def _annotation_data(annotation: BoxAnnotation) -> dict[str, Any]:
@@ -546,7 +557,7 @@ def project_assets(request: HttpRequest, project_id) -> JsonResponse:
                 # Byte-compatible with the pre-plugin behavior (tests patch this name).
                 metadata = _validate_uploaded_image(upload)
             else:
-                metadata = plugin.validate_upload(upload)
+                metadata = plugin.validate_project_upload(upload, project)
             validated.append((upload, metadata))
         except (ValueError, ValidationError) as error:
             # Name the file, so the person knows which one to leave out. Nothing from this batch is saved.
@@ -606,6 +617,39 @@ def project_asset_detail(request: HttpRequest, project_id, asset_id) -> JsonResp
     from .datasets.deletion import delete_asset  # 409s when frozen dataset versions contain the picture
 
     return delete_asset(request, project, asset)
+
+
+@access(POST="label")
+@require_http_methods(["POST"])
+def project_asset_negative(request: HttpRequest, project_id, asset_id) -> JsonResponse:
+    """Mark or unmark an image asset as verified negative (no objects) so it can enter snapshots."""
+    project = get_object_or_404(Project, id=project_id, modality="image")
+    if not image_project_uses_boxes(project):
+        raise Http404("Negative-only confirmation is only available for box-detection image projects.")
+    asset = get_object_or_404(Asset, id=asset_id, project=project)
+    try:
+        payload = _read_annotation_json(request)
+        if set(payload.keys()) != {"verified_negative"} or type(payload["verified_negative"]) is not bool:
+            raise ValueError("Provide verified_negative as true or false.")
+    except (TypeError, ValueError) as error:
+        return JsonResponse({"error": str(error)}, status=400)
+    want = payload["verified_negative"]
+    if want and asset.annotations.exists():
+        return JsonResponse(
+            {"error": "Remove or resolve existing boxes on this picture before marking it as verified negative."},
+            status=409,
+        )
+    meta = dict(asset.metadata or {})
+    if want:
+        meta["verified_negative"] = True
+        meta["verified_negative_by"] = f"u{request.user.pk}"
+    else:
+        meta.pop("verified_negative", None)
+        meta.pop("verified_negative_by", None)
+    asset.metadata = meta
+    asset.save(update_fields=["metadata"])
+    annotated = _assets_with_counts(project).get(id=asset.id)
+    return JsonResponse({"asset": _asset_data(annotated)})
 
 
 def _asset_annotation_data(annotation: AssetAnnotation) -> dict[str, Any]:
@@ -697,6 +741,12 @@ def _box_annotations(request: HttpRequest, asset: Asset) -> JsonResponse:
     except (TypeError, ValueError) as error:
         return JsonResponse({"error": str(error)}, status=400)
     annotation = BoxAnnotation.objects.create(asset=asset, created_by=request.user, **data)
+    if (asset.metadata or {}).get("verified_negative"):
+        meta = dict(asset.metadata or {})
+        meta.pop("verified_negative", None)
+        meta.pop("verified_negative_by", None)
+        asset.metadata = meta
+        asset.save(update_fields=["metadata"])
     return JsonResponse({"annotation": _annotation_data(annotation)}, status=201)
 
 

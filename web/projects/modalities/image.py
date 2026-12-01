@@ -75,4 +75,7 @@ class ImageModalityPlugin(ModalityPlugin):
 
     def asset_view_metadata(self, asset) -> dict[str, Any]:
         # Width and height are real Asset columns and already in the shared payload.
+        meta = asset.metadata or {}
+        if meta.get("verified_negative") is True:
+            return {"verified_negative": True}
         return {}

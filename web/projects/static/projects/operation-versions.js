@@ -47,6 +47,9 @@
     title: typeof config?.title === "string" ? config.title : "",
     show_entries: Boolean(config?.show_entries),
     show_exits: Boolean(config?.show_exits),
+    show_net_flow: Boolean(config?.show_net_flow),
+    show_bays: Boolean(config?.show_bays),
+    show_events: Boolean(config?.show_events),
     widget_order: normalizeScreenOrder(config?.widget_order)
   });
 
@@ -54,6 +57,9 @@
     current.title !== loaded.title
     || current.show_entries !== loaded.show_entries
     || current.show_exits !== loaded.show_exits
+    || current.show_net_flow !== loaded.show_net_flow
+    || current.show_bays !== loaded.show_bays
+    || current.show_events !== loaded.show_events
     || current.widget_order[0] !== loaded.widget_order[0]
     || current.widget_order[1] !== loaded.widget_order[1]
   );
@@ -124,21 +130,24 @@
 
   async function loadOperationVersions(operationId) {
     if (!operationId || operationVersions[operationId]) return;
-    const [sourceViews, geometry, recipes, policies, bindings, screens] = await Promise.all([
+    const [sourceViews, geometry, recipes, policies, bindings, screens, boardPreview] = await Promise.all([
       api(`/api/operations/${operationId}/source-views`),
       api(`/api/operations/${operationId}/geometry-versions`),
       api(`/api/operations/${operationId}/recipe-versions`),
       api(`/api/operations/${operationId}/policy-versions`),
       api(`/api/operations/${operationId}/model-bindings`),
-      api(`/api/operations/${operationId}/screen-versions`)
+      api(`/api/operations/${operationId}/screen-versions`),
+      api(`/api/operations/${operationId}/board-preview`).catch(() => ({ board: null }))
     ]);
     operationVersions[operationId] = {
       source_views: sourceViews.source_views,
+      view_review: sourceViews.view_review || null,
       geometry: geometry.geometry_versions,
       recipes: recipes.recipe_versions,
       policies: policies.policy_versions,
       model_bindings: bindings.model_bindings,
-      screens: screens.screen_versions
+      screens: screens.screen_versions,
+      board_preview: boardPreview?.board || null
     };
   }
 
@@ -371,8 +380,17 @@
     const versions = operationVersions[draft.operation_id]
       || { source_views: [], geometry: [], recipes: [], policies: [], model_bindings: [], screens: [] };
 
-    box.append(creatorCard("create-source-view", "Freeze the camera view", "A frozen view records the picture size and orientation this draft was marked against, so later analysis uses the same picture.", body => {
+    box.append(creatorCard("create-source-view", "Freeze the camera view", "A frozen view records the picture size, orientation, and optional linear scale this draft was marked against, so later analysis uses the same picture.", body => {
       const recording = draft.recording;
+      const viewReview = versions.view_review;
+      if (viewReview && viewReview.needs_review) {
+        body.append(el("p", {
+          class: "a-error",
+          role: "status",
+          "data-testid": "view-review-alert",
+          text: viewReview.reason || "The latest recording differs materially from your frozen camera view. Review your line and bays."
+        }));
+      }
       const width = numberInput("sv-width", { min: 1, max: 16384, step: 1, placeholder: "e.g. 1920", value: recording ? recording.width : undefined });
       const height = numberInput("sv-height", { min: 1, max: 16384, step: 1, placeholder: "e.g. 1080", value: recording ? recording.height : undefined });
       const rotation = el("select", { class: "a-input", id: "sv-rotation", "data-needs": "label" },
@@ -380,20 +398,66 @@
       const flips = el("div", { class: "op-checks" },
         el("label", { class: "a-check", for: "sv-hflip" }, el("input", { type: "checkbox", id: "sv-hflip", "data-needs": "label" }), "Mirror left-right"),
         el("label", { class: "a-check", for: "sv-vflip" }, el("input", { type: "checkbox", id: "sv-vflip", "data-needs": "label" }), "Flip upside-down"));
+
+      const useScale = el("input", { type: "checkbox", id: "sv-use-scale", "data-testid": "sv-use-scale", "data-needs": "label" });
+      const pointAx = numberInput("sv-point-ax", { min: 0, max: 100, step: 0.1, placeholder: "e.g. 20" });
+      const pointAy = numberInput("sv-point-ay", { min: 0, max: 100, step: 0.1, placeholder: "e.g. 50" });
+      const pointBx = numberInput("sv-point-bx", { min: 0, max: 100, step: 0.1, placeholder: "e.g. 80" });
+      const pointBy = numberInput("sv-point-by", { min: 0, max: 100, step: 0.1, placeholder: "e.g. 50" });
+      const scaleDistance = numberInput("sv-scale-distance", { min: 0.01, step: 0.01, placeholder: "e.g. 2.5" });
+      const scaleUnit = el("input", { class: "a-input", id: "sv-scale-unit", maxlength: "32", placeholder: "e.g. meters", value: "meters", "data-needs": "label" });
+      const scaleProvenance = el("input", { class: "a-input", id: "sv-scale-provenance", maxlength: "160", placeholder: "e.g. Measured doorway width", "data-needs": "label" });
+      const scaleFields = el("div", { class: "op-scale-fields", hidden: "" },
+        el("p", { class: "a-help", text: "Linear scale along the marked segment only — does not correct perspective or depth." }),
+        el("div", { class: "line-fields" },
+          formRow("Point A: left to right (%)", pointAx), formRow("Point A: top to bottom (%)", pointAy),
+          formRow("Point B: left to right (%)", pointBx), formRow("Point B: top to bottom (%)", pointBy),
+          formRow("Real-world distance", scaleDistance), formRow("Unit", scaleUnit)),
+        formRow("How this distance was measured", scaleProvenance));
+      useScale.addEventListener("change", () => { scaleFields.hidden = !useScale.checked; });
+      const scaleDetails = el("details", { class: "op-details", id: "sv-scale-details", "data-testid": "sv-scale-details" },
+        el("summary", { text: "Optional: linear scale calibration" }),
+        el("label", { class: "a-check", for: "sv-use-scale" }, useScale, "Include a two-point linear scale reference"),
+        scaleFields);
+
       const button = gate(el("button", { class: "a-btn", type: "button", text: "Freeze this view", "data-testid": "create-source-view" }), "label");
       button.addEventListener("click", () => guarded(async () => {
         const configuration = {
           width: Number(width.value), height: Number(height.value), rotation: Number(rotation.value),
           horizontal_flip: byId("sv-hflip").checked, vertical_flip: byId("sv-vflip").checked
         };
-        const result = await api(`/api/operations/${draft.operation_id}/source-views`, { method: "POST", json: { configuration } });
+        const payload = { configuration };
+        if (useScale.checked) {
+          payload.scale_reference = {
+            point_a: [Number(pointAx.value) / 100, Number(pointAy.value) / 100],
+            point_b: [Number(pointBx.value) / 100, Number(pointBy.value) / 100],
+            real_world_distance: Number(scaleDistance.value),
+            real_world_unit: scaleUnit.value.trim(),
+            provenance: scaleProvenance.value.trim()
+          };
+        }
+        const result = await api(`/api/operations/${draft.operation_id}/source-views`, { method: "POST", json: payload });
         await refreshVersions();
-        areas.creators.note.textContent = `Camera view frozen as version ${result.source_view.version}.`;
+        const cal = result.source_view.calibration?.scale_reference;
+        areas.creators.note.textContent = cal
+          ? `Camera view frozen as version ${result.source_view.version} (${cal.pixels_per_unit.toFixed(1)} px per ${cal.real_world_unit}).`
+          : `Camera view frozen as version ${result.source_view.version}.`;
       }, "Freezing the view…", areas.creators));
+
+      const viewItems = versions.source_views.map(v => {
+        const cal = v.calibration?.scale_reference;
+        const scaleText = cal
+          ? ` · ${cal.pixels_per_unit.toFixed(1)} px/${cal.real_world_unit} (${cal.provenance})`
+          : "";
+        return el("li", { class: "a-help", text: `View v${v.version}: ${v.configuration.width}×${v.configuration.height}, ${v.configuration.rotation}°${scaleText}` });
+      });
+
       body.append(
         el("p", { class: "a-help", text: recording ? "The picture size is taken from your recording; change it only if you know the source differs." : "Enter the picture size of the source this operation watches." }),
         formRow("Picture width (pixels)", width), formRow("Picture height (pixels)", height),
-        formRow("Orientation", rotation), flips, button);
+        formRow("Orientation", rotation), flips, scaleDetails,
+        ...(viewItems.length ? [el("ul", { class: "op-view-list", "data-testid": "source-view-list" }, ...viewItems)] : []),
+        button);
     }));
 
     box.append(creatorCard("create-geometry", "Freeze the counting line and bays", "A frozen version is this exact line and bay list kept forever. Freeze it after saving them on the draft, so later analysis uses the same geometry.", body => {
@@ -404,7 +468,7 @@
       const views = versions.source_views;
       const select = views.length
         ? el("select", { class: "a-input", id: "geometry-view", "data-needs": "label" },
-          ...views.map(v => option(v.id, `View version ${v.version} (${v.configuration.width}×${v.configuration.height})`)))
+          ...views.map(v => option(v.id, `View version ${v.version} (${v.configuration.width}×${v.configuration.height}, ${v.configuration.rotation}°)`)))
         : null;
       const button = gate(el("button", { class: "a-btn", type: "button", text: "Freeze this geometry", "data-testid": "create-geometry" }), "label");
       button.addEventListener("click", () => guarded(async () => {
@@ -420,10 +484,35 @@
         + (bays.length
           ? `, together with ${bays.length} named ${bays.length === 1 ? "bay" : "bays"} (${bays.map(b => b.name).join(", ")}), each keeping its stable ID.`
           : ", with no bays.");
+
+      const extras = [];
+      if (versions.geometry.length && views.length >= 2) {
+        const fromGeo = el("select", { class: "a-input", id: "remap-from-geometry", "data-testid": "remap-from-geometry", "data-needs": "label" },
+          ...versions.geometry.map(g => option(g.id, `Geometry v${g.version}`)));
+        const toView = el("select", { class: "a-input", id: "remap-to-view", "data-testid": "remap-to-view", "data-needs": "label" },
+          ...views.map(v => option(v.id, `View v${v.version} (${v.configuration.width}×${v.configuration.height}, ${v.configuration.rotation}°)`)));
+        const remapBtn = gate(el("button", { class: "a-btn", type: "button", text: "Remap 90° rotation", "data-testid": "remap-geometry-btn" }), "label");
+        remapBtn.addEventListener("click", () => guarded(async () => {
+          const result = await api(`/api/operations/${draft.operation_id}/geometry-versions`, {
+            method: "POST",
+            json: { remap: { from_geometry_version_id: fromGeo.value, to_source_view_version_id: toView.value } }
+          });
+          await refreshVersions();
+          areas.creators.note.textContent = result.remap?.note || `Remapped geometry saved as version ${result.geometry_version.version}.`;
+        }, "Remapping geometry…", areas.creators));
+        extras.push(el("details", { class: "op-details", id: "remap-geometry-box", "data-testid": "remap-geometry-box" },
+          el("summary", { text: "Remap frozen geometry to a rotated view" }),
+          el("p", { class: "a-help", text: "Only pure 90-degree rotation steps between identical formats can be remapped automatically; resolution or flip changes must be re-drawn." }),
+          formRow("Frozen geometry to rotate", fromGeo),
+          formRow("Target rotated view", toView),
+          remapBtn));
+      }
+
       body.append(
         select ? formRow("Frozen against view", select) : el("p", { class: "a-help", text: "Freeze the camera view first; the geometry is stored against it." }),
         el("p", { class: "a-help", text: summary }),
-        button);
+        button,
+        ...extras);
     }));
 
     box.append(creatorCard("create-recipe", "Freeze the counting rules", "How strict the counting should be: how long to wait before confirming, and how much of a gap to tolerate.", body => {
@@ -503,15 +592,19 @@
       }).catch(() => areas.creators.err.textContent = "Could not load your projects.");
     }));
 
-    box.append(creatorCard("create-screen", "Freeze the board look", "A private layout choice for this operation's counting board: its title and which numbers it shows. Not published or running.", body => {
+    box.append(creatorCard("create-screen", "Freeze the board look", "A private layout choice for this operation's counting board: its title and which widgets it shows. Not published or running.", body => {
       const WIDGET_LABELS = { entries: "Entries", exits: "Exits" };
       const savedScreens = Array.isArray(versions.screens) ? versions.screens : [];
+      const boardPreview = versions.board_preview || null;
       const draftId = draft.id;
 
       const newConfig = () => ({
         title: draft.name ?? "",
         show_entries: true,
         show_exits: true,
+        show_net_flow: false,
+        show_bays: false,
+        show_events: false,
         widget_order: [...SCREEN_DEFAULT_WIDGET_ORDER]
       });
       const configFromScreen = screen => cloneScreenConfig(screen?.configuration);
@@ -525,6 +618,7 @@
       const initialConfig = savedState ? cloneScreenConfig(savedState) : cloneScreenConfig(loadedConfig);
       let widgetOrder = [...initialConfig.widget_order];
       let confirmingVersionChange = false;
+      let useDashesOnly = false;
 
       const versionSelectEl = el("select", {
         class: "a-input",
@@ -556,11 +650,20 @@
       const title = el("input", { class: "a-input", id: "screen-title", maxlength: "120", "data-needs": "label", placeholder: "e.g. Shop entrance today", value: initialConfig.title });
       const entriesInput = el("input", { type: "checkbox", id: "screen-entries", "data-needs": "label", ...(initialConfig.show_entries ? { checked: "" } : {}) });
       const exitsInput = el("input", { type: "checkbox", id: "screen-exits", "data-needs": "label", ...(initialConfig.show_exits ? { checked: "" } : {}) });
+      const netFlowInput = el("input", { type: "checkbox", id: "screen-net-flow", "data-needs": "label", ...(initialConfig.show_net_flow ? { checked: "" } : {}) });
+      const baysInput = el("input", { type: "checkbox", id: "screen-bays", "data-needs": "label", ...(initialConfig.show_bays ? { checked: "" } : {}) });
+      const eventsInput = el("input", { type: "checkbox", id: "screen-events", "data-needs": "label", ...(initialConfig.show_events ? { checked: "" } : {}) });
       title.value = initialConfig.title;
       entriesInput.checked = initialConfig.show_entries;
       exitsInput.checked = initialConfig.show_exits;
+      netFlowInput.checked = initialConfig.show_net_flow;
+      baysInput.checked = initialConfig.show_bays;
+      eventsInput.checked = initialConfig.show_events;
       const entries = el("label", { class: "a-check", for: "screen-entries" }, entriesInput, "Show entries");
       const exits = el("label", { class: "a-check", for: "screen-exits" }, exitsInput, "Show exits");
+      const netFlow = el("label", { class: "a-check", for: "screen-net-flow" }, netFlowInput, "Show net crossings");
+      const bays = el("label", { class: "a-check", for: "screen-bays" }, baysInput, "Show parking bays");
+      const events = el("label", { class: "a-check", for: "screen-events" }, eventsInput, "Show recent events");
 
       const orderList = el("ol", { class: "screen-order-list", "data-testid": "screen-order-list" });
       const orderStatus = el("p", { class: "a-sr", role: "status", "aria-live": "polite" });
@@ -572,17 +675,24 @@
         orderStatus);
 
       const previewTitle = el("p", { class: "screen-canvas-title", "data-testid": "screen-preview-title" });
+      const previewState = el("span", { class: "screen-canvas-state", "data-testid": "screen-preview-state", text: "Not live" });
+      const previewNotice = el("p", { class: "a-help screen-preview-notice", "data-testid": "screen-preview-notice" });
       const previewTiles = el("div", { class: "screen-canvas-tiles", "data-testid": "screen-preview-tiles" });
+      const previewExtras = el("div", { class: "screen-canvas-extras", "data-testid": "screen-preview-extras" });
+      const dashesOnlyInput = el("input", { type: "checkbox", id: "screen-preview-dashes", "data-testid": "screen-preview-dashes" });
+      const dashesOnlyLabel = el("label", { class: "a-check screen-preview-toggle", for: "screen-preview-dashes" }, dashesOnlyInput, "Show layout dashes (—) only");
       const previewSection = el("div", { class: "screen-preview", role: "region", "aria-labelledby": "screen-preview-heading", "data-testid": "screen-preview" },
         el("div", { class: "screen-preview-bar" },
           el("h4", { class: "screen-preview-heading", id: "screen-preview-heading", text: "Board canvas preview" }),
           el("span", { class: "a-tag screen-preview-badge", "data-testid": "screen-preview-badge", text: "Layout preview only" })),
-        el("p", { class: "a-help screen-preview-notice", "data-testid": "screen-preview-notice", text: "Layout preview only, not live or published. Counts stay as dashes (—) here." }),
+        previewNotice,
+        ...(boardPreview && boardPreview.available ? [dashesOnlyLabel] : []),
         el("div", { class: "screen-canvas", "data-testid": "screen-canvas" },
           el("div", { class: "screen-canvas-head" },
             previewTitle,
-            el("span", { class: "screen-canvas-state", text: "Not live" })),
-          previewTiles));
+            previewState),
+          previewTiles,
+          previewExtras));
 
       function isShown(key) {
         return key === "entries" ? entriesInput.checked : exitsInput.checked;
@@ -593,8 +703,24 @@
           title: title.value,
           show_entries: entriesInput.checked,
           show_exits: exitsInput.checked,
+          show_net_flow: netFlowInput.checked,
+          show_bays: baysInput.checked,
+          show_events: eventsInput.checked,
           widget_order: [...widgetOrder]
         };
+      }
+
+      function serializationPayload(config) {
+        const payload = {
+          title: config.title,
+          show_entries: config.show_entries,
+          show_exits: config.show_exits,
+          widget_order: [...config.widget_order]
+        };
+        if (config.show_net_flow) payload.show_net_flow = true;
+        if (config.show_bays) payload.show_bays = true;
+        if (config.show_events) payload.show_events = true;
+        return payload;
       }
 
       function saveScreenDraftState() {
@@ -606,6 +732,9 @@
           title: current.title,
           show_entries: current.show_entries,
           show_exits: current.show_exits,
+          show_net_flow: current.show_net_flow,
+          show_bays: current.show_bays,
+          show_events: current.show_events,
           widget_order: [...current.widget_order]
         });
       }
@@ -618,6 +747,9 @@
         title.value = config.title;
         entriesInput.checked = config.show_entries;
         exitsInput.checked = config.show_exits;
+        netFlowInput.checked = Boolean(config.show_net_flow);
+        baysInput.checked = Boolean(config.show_bays);
+        eventsInput.checked = Boolean(config.show_events);
         widgetOrder = [...config.widget_order];
         orderStatus.textContent = "";
         renderOrderControls();
@@ -675,21 +807,69 @@
         if (trimmedTitle) previewTitle.removeAttribute("data-empty");
         else previewTitle.setAttribute("data-empty", "true");
 
+        const replayActive = Boolean(boardPreview && boardPreview.available && !useDashesOnly);
+        if (replayActive && boardPreview.freshness) {
+          previewState.textContent = `Replay candidate #${boardPreview.freshness.bundle_number}`;
+          previewNotice.textContent = `Layout preview only, not live or published. Showing counts from recorded test run on ${boardPreview.freshness.recording_filename} (${boardPreview.freshness.coverage_status} coverage).`;
+        } else {
+          previewState.textContent = "Not live";
+          previewNotice.textContent = "Layout preview only, not live or published. Counts stay as dashes (—) here.";
+        }
+
         previewTiles.replaceChildren();
+        previewExtras.replaceChildren();
         const visible = widgetOrder.filter(isShown);
-        if (!visible.length) {
+        for (const key of visible) {
+          const metricValue = replayActive && boardPreview[key] !== null && boardPreview[key] !== undefined
+            ? String(boardPreview[key])
+            : "—";
+          const metricNote = replayActive && boardPreview[key] !== null && boardPreview[key] !== undefined
+            ? "From replay ledger"
+            : "No live count";
+          previewTiles.append(el("div", { class: "screen-canvas-tile", "data-widget": key, "data-testid": `screen-preview-tile-${key}` },
+            el("span", { class: "screen-canvas-tile-label", text: WIDGET_LABELS[key] }),
+            el("span", { class: "screen-canvas-tile-value", "data-testid": `screen-preview-value-${key}`, text: metricValue }),
+            el("span", { class: "screen-canvas-tile-note", text: metricNote })));
+        }
+        if (netFlowInput.checked) {
+          const netVal = replayActive && boardPreview.net_crossings !== null && boardPreview.net_crossings !== undefined
+            ? String(boardPreview.net_crossings)
+            : "—";
+          previewTiles.append(el("div", { class: "screen-canvas-tile", "data-widget": "net_flow", "data-testid": "screen-preview-tile-net_flow" },
+            el("span", { class: "screen-canvas-tile-label", text: "Net crossings" }),
+            el("span", { class: "screen-canvas-tile-value", "data-testid": "screen-preview-value-net_flow", text: netVal }),
+            el("span", { class: "screen-canvas-tile-note", text: "Entries minus exits (not occupancy)" })));
+        }
+        if (baysInput.checked) {
+          const baysData = replayActive ? boardPreview.bay_summary : null;
+          const bayText = baysData
+            ? `${baysData.free} free · ${baysData.occupied} occupied · ${baysData.unknown} unknown · ${baysData.disabled} disabled`
+            : "—";
+          previewExtras.append(el("div", { class: "screen-canvas-extra", "data-testid": "screen-preview-bays" },
+            el("strong", { text: "Parking bays: " }),
+            el("span", { text: bayText })));
+        }
+        if (eventsInput.checked) {
+          const evList = replayActive && Array.isArray(boardPreview.recent_events) ? boardPreview.recent_events : [];
+          const boxEvents = el("div", { class: "screen-canvas-extra", "data-testid": "screen-preview-events" },
+            el("strong", { text: "Recent crossing events" }));
+          if (!evList.length) {
+            boxEvents.append(el("p", { class: "a-help", text: "No detector crossing events in this preview yet (—)." }));
+          } else {
+            const ul = el("ul", { class: "screen-canvas-event-list" });
+            for (const ev of evList) {
+              ul.append(el("li", { text: `${ev.timestamp_seconds.toFixed(2)}s · ${ev.direction} (session ${ev.session})` }));
+            }
+            boxEvents.append(ul);
+          }
+          previewExtras.append(boxEvents);
+        }
+        if (!visible.length && !netFlowInput.checked && !baysInput.checked && !eventsInput.checked) {
           previewTiles.append(el("p", {
             class: "screen-canvas-empty",
             "data-testid": "screen-preview-empty",
-            text: "No numbers shown — turn on Show entries or Show exits to preview tiles."
+            text: "No widgets shown — turn on Show entries, Show exits, or another widget to preview."
           }));
-          return;
-        }
-        for (const key of visible) {
-          previewTiles.append(el("div", { class: "screen-canvas-tile", "data-widget": key, "data-testid": `screen-preview-tile-${key}` },
-            el("span", { class: "screen-canvas-tile-label", text: WIDGET_LABELS[key] }),
-            el("span", { class: "screen-canvas-tile-value", "data-testid": `screen-preview-value-${key}`, text: "—" }),
-            el("span", { class: "screen-canvas-tile-note", text: "No live count" })));
         }
       }
 
@@ -736,10 +916,43 @@
       title.addEventListener("change", saveScreenDraftState);
       entriesInput.addEventListener("change", () => { saveScreenDraftState(); renderOrderControls(); renderScreenPreview(); });
       exitsInput.addEventListener("change", () => { saveScreenDraftState(); renderOrderControls(); renderScreenPreview(); });
+      netFlowInput.addEventListener("change", () => { saveScreenDraftState(); renderScreenPreview(); });
+      baysInput.addEventListener("change", () => { saveScreenDraftState(); renderScreenPreview(); });
+      eventsInput.addEventListener("change", () => { saveScreenDraftState(); renderScreenPreview(); });
+      dashesOnlyInput.addEventListener("change", () => {
+        useDashesOnly = dashesOnlyInput.checked;
+        renderScreenPreview();
+      });
+
+      const resetButton = gate(el("button", { class: "a-btn", type: "button", text: "Reset layout", "data-testid": "reset-screen" }), "label");
+      resetButton.addEventListener("click", async () => {
+        if (busy) return;
+        if (isDirty()) {
+          let accepted = false;
+          try {
+            accepted = await window.Athena.askConfirm({
+              title: "Reset board layout?",
+              message: "Discard your unsaved changes and restore the selected layout?",
+              keepLabel: "Keep editing",
+              confirmLabel: "Reset layout"
+            });
+          } catch (_) {
+            accepted = false;
+          }
+          if (!accepted || !draft || draft.id !== draftId) return;
+        }
+        const base = selectedVersionId
+          ? configFromScreen(savedScreens.find(s => s.id === selectedVersionId))
+          : newConfig();
+        loadedConfig = cloneScreenConfig(base);
+        applyConfig(base);
+        if (draftId) screenDraftStates.delete(draftId);
+        orderStatus.textContent = selectedVersionId ? "Board layout reset to the selected saved version." : "Board layout reset to defaults.";
+      });
 
       const button = gate(el("button", { class: "a-btn", type: "button", text: "Freeze this board", "data-testid": "create-screen" }), "label");
       button.addEventListener("click", () => guarded(async () => {
-        const configuration = currentConfig();
+        const configuration = serializationPayload(currentConfig());
         const result = await api(`/api/operations/${draft.operation_id}/screen-versions`, { method: "POST", json: { configuration } });
         if (draftId) screenDraftStates.delete(draftId);
         await refreshVersions();
@@ -748,7 +961,15 @@
 
       renderOrderControls();
       renderScreenPreview();
-      body.append(formRow("Start from", versionSelect), versionHelp, formRow("Board title", title), el("div", { class: "op-checks" }, entries, exits), orderSection, previewSection, button);
+      body.append(
+        formRow("Start from", versionSelect),
+        versionHelp,
+        formRow("Board title", title),
+        el("div", { class: "op-checks" }, entries, exits, netFlow, bays, events),
+        orderSection,
+        previewSection,
+        el("div", { class: "screen-actions" }, button, resetButton)
+      );
     }));
   }
 
@@ -818,6 +1039,15 @@
       throw new Error(finished.error || `Test run ended as ${finished.status}.`);
     }
     showDiagnosisFromExecution(finished);
+    if (draft?.operation_id && operationVersions[draft.operation_id]) {
+      try {
+        const bp = await api(`/api/operations/${draft.operation_id}/board-preview`);
+        operationVersions[draft.operation_id].board_preview = bp?.board || null;
+        renderCreators();
+      } catch (_ignore) {
+        /* Preview refresh is optional. */
+      }
+    }
     const view = window.AthenaOperationDiagnosis?.formatDiagnosis(finished.result?.diagnosis);
     if (view?.recommend_training) {
       areas.release.note.textContent = "Test finished. Diagnosis says recognition needs work — capture examples before training.";

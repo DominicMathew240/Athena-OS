@@ -41,15 +41,18 @@ backend names must have the shape of the real thing.
 
 from __future__ import annotations
 
+import concurrent.futures
 import logging
 import math
 import re
+import signal
+import threading
 from collections import Counter
 from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Any, Callable
 
-from . import evaluation as evaluation_lib
+from . import evaluation as evaluation_lib, training_settings
 
 logger = logging.getLogger(__name__)
 
@@ -376,6 +379,51 @@ def _fairness(baseline_model, candidate_manifest: Any) -> tuple[bool, str, int, 
     return True, "", 0, len(seen)
 
 
+_TIMED_OUT = object()
+
+
+class _ComparisonTimedOut(Exception):
+    """Internal alarm signal raised when comparison scoring exceeds its deadline."""
+
+
+def _predict_split_with_timeout(
+    backend, artifact, items, labels, thresholds, *, timeout_seconds: float | None, log
+):
+    """Run ``backend.predict_split`` bounded by ``timeout_seconds`` so a hung model never stalls training."""
+    if timeout_seconds is None or timeout_seconds <= 0:
+        return backend.predict_split(artifact, items, labels, thresholds)
+    if (
+        hasattr(signal, "SIGALRM")
+        and hasattr(signal, "setitimer")
+        and threading.current_thread() is threading.main_thread()
+    ):
+        def _on_alarm(_signum, _frame):
+            raise _ComparisonTimedOut()
+
+        previous_handler = signal.getsignal(signal.SIGALRM)
+        signal.signal(signal.SIGALRM, _on_alarm)
+        signal.setitimer(signal.ITIMER_REAL, timeout_seconds)
+        try:
+            return backend.predict_split(artifact, items, labels, thresholds)
+        except _ComparisonTimedOut:
+            _say(log, "No comparison with the model in use: scoring took too long and timed out.")
+            return _TIMED_OUT
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, previous_handler)
+
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    future = executor.submit(backend.predict_split, artifact, items, labels, thresholds)
+    try:
+        return future.result(timeout=timeout_seconds)
+    except concurrent.futures.TimeoutError:
+        future.cancel()
+        _say(log, "No comparison with the model in use: scoring took too long and timed out.")
+        return _TIMED_OUT
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+
 def compare_with_approved(
     project,
     candidate: Candidate,
@@ -436,10 +484,16 @@ def compare_with_approved(
 
     if check:
         check()
+    timeout_raw = training_settings().get("COMPARISON_TIMEOUT_SECONDS")
+    timeout_seconds = float(timeout_raw) if isinstance(timeout_raw, (int, float)) and not isinstance(timeout_raw, bool) else None
     _say(log, f"Comparing with version {baseline.version}, the model in use, on the same {len(test_items)} test pictures")
-    split = backend.predict_split(artifact, list(test_items), labels, thresholds)
+    split = _predict_split_with_timeout(
+        backend, artifact, list(test_items), labels, thresholds, timeout_seconds=timeout_seconds, log=log
+    )
     if check:
         check()  # the pass may have run past the time limit, or been cancelled meanwhile
+    if split is _TIMED_OUT:
+        return None
     if split is None:
         _say(log, "No comparison with the model in use: its backend cannot score these pictures.")
         return None
@@ -452,9 +506,13 @@ def compare_with_approved(
         if check:
             check()
         _say(log, "Scoring the new model again, box by box, so the two can be paired")
-        again = candidate.backend.predict_split(candidate.artifact, list(test_items), labels, thresholds)
+        again = _predict_split_with_timeout(
+            candidate.backend, candidate.artifact, list(test_items), labels, thresholds, timeout_seconds=timeout_seconds, log=log
+        )
         if check:
             check()
+        if again is _TIMED_OUT:
+            return None
         if again is None:
             _say(log, "No comparison with the model in use: the new model cannot be scored box by box.")
             return None

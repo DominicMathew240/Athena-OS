@@ -342,3 +342,26 @@ class LineAccessibilitySurfaceTests(TestCase):
         ):
             with self.subTest(needle=needle):
                 self.assertContains(page, needle)
+
+
+class OperationCalibrationUiTests(TestCase):
+    """T16: source-view calibration and 90-degree remap controls in operation-versions.js."""
+
+    def test_operation_versions_script_exposes_scale_calibration_and_remap(self):
+        from pathlib import Path
+
+        script = (
+            Path(__file__).resolve().parent / "static" / "projects" / "operation-versions.js"
+        ).read_text(encoding="utf-8")
+        for needle in (
+            "sv-use-scale",
+            "sv-scale-details",
+            "sv-point-ax",
+            "sv-scale-distance",
+            "remap-geometry-box",
+            "remap-geometry-btn",
+            "view-review-alert",
+            "does not correct perspective or depth",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, script)

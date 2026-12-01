@@ -13,7 +13,7 @@ const modalityInfo = {
 let projects = [];
 let currentFilter = "all";
 let selectedId = null;
-const PANEL_ORDER = ["checklist-panel", "labels-panel", "image-assets-panel", "audio-assets-panel", "doc-compare-panel", "dataset-panel", "train-panel", "apps-panel"];
+const PANEL_ORDER = ["checklist-panel", "labels-panel", "image-assets-panel", "audio-assets-panel", "document-assets-panel", "dataset-panel", "doc-compare-panel", "train-panel", "apps-panel"];
 let currentPanelId = "checklist-panel"; // which part of the open project is on screen
 let loadError = "";
 const tableBody = document.getElementById("dataset-rows");
@@ -49,6 +49,14 @@ const audioUploadError = document.getElementById("audio-upload-error");
 const clipList = document.getElementById("clip-list");
 const clipStatus = document.getElementById("audio-asset-status");
 let currentClips = [];
+// --- Document tables (document-fields projects) ---------------------------------------------------------
+const documentAssetsPanel = document.getElementById("document-assets-panel");
+const documentUploadForm = document.getElementById("document-upload-form");
+const documentUploadInput = document.getElementById("document-upload");
+const documentUploadError = document.getElementById("document-upload-error");
+const documentList = document.getElementById("document-list");
+const documentStatus = document.getElementById("document-asset-status");
+let currentDocuments = [];
 const imageAssetsHeading = document.getElementById("image-assets-heading");
 imageAssetsHeading.tabIndex = -1;
 const annotationDialog = document.getElementById("annotation-dialog");
@@ -397,15 +405,17 @@ async function loadAssets(projectId) {
   const docFields = isDocumentFieldsProject(project);
   imageAssetsPanel.hidden = !project || project.modality !== "image";
   audioAssetsPanel.hidden = !project || project.modality !== "audio";
+  if (documentAssetsPanel) documentAssetsPanel.hidden = !docFields;
   if (docComparePanel) docComparePanel.hidden = !docFields;
-  datasetPanel.hidden = imageAssetsPanel.hidden && audioAssetsPanel.hidden;
-  trPanel.hidden = datasetPanel.hidden;
+  datasetPanel.hidden = imageAssetsPanel.hidden && audioAssetsPanel.hidden && (!documentAssetsPanel || documentAssetsPanel.hidden);
+  trPanel.hidden = imageAssetsPanel.hidden && audioAssetsPanel.hidden;
   if (appsPanel) appsPanel.hidden = imageAssetsPanel.hidden;
   // Box-only machinery stays hidden for a handwriting project: auto-suggest draws boxes and
   // corrections arrive as boxes, and a transcript project has no use for either.
   if (ocr) { autolabelPanel.hidden = true; if (correctionsPanel) correctionsPanel.hidden = true; }
   assetList.replaceChildren();
   clipList.replaceChildren();
+  if (documentList) documentList.replaceChildren();
   assetFilter.hidden = true;
   autolabelFeedbackNote.hidden = true;
   if (assetFilterProject !== projectId) { assetFilterProject = projectId; assetFeedbackOnly = false; autolabelOutcome.textContent = ""; }
@@ -413,6 +423,7 @@ async function loadAssets(projectId) {
   else if (docCompareState.projectId !== null) resetDocumentCompare(null);
   if (imageAssetsPanel.hidden) {
     if (!audioAssetsPanel.hidden) loadClips(projectId);
+    if (documentAssetsPanel && !documentAssetsPanel.hidden) loadDocuments(projectId);
     return;
   }
   resetCorrections(projectId); // forget the last project's count now, before any request is waited for
@@ -481,7 +492,25 @@ async function loadAssets(projectId) {
       annotate.addEventListener("click", () => (ocr ? openTranscript(projectId, asset) : openAnnotation(projectId, asset)));
       const actions = document.createElement("div");
       actions.className = "asset-actions";
-      actions.append(annotate, remove);
+      actions.append(annotate);
+      if (!ocr && !asset.accepted_boxes && !asset.pending_boxes) {
+        const isNeg = Boolean(asset.metadata && asset.metadata.verified_negative);
+        if (isNeg) {
+          const negChip = document.createElement("span");
+          negChip.className = "count-chip";
+          negChip.textContent = "Verified negative (no items)";
+          counts.append(negChip);
+        }
+        const negBtn = document.createElement("button");
+        negBtn.type = "button";
+        negBtn.className = "secondary";
+        negBtn.textContent = isNeg ? "Clear no-items mark" : "Confirm no items";
+        negBtn.setAttribute("aria-label", `${negBtn.textContent} for ${asset.filename}`);
+        negBtn.dataset.needs = "label";
+        negBtn.addEventListener("click", () => toggleNegativeAsset(projectId, asset, !isNeg));
+        actions.append(negBtn);
+      }
+      actions.append(remove);
       row.append(image, details, actions);
       assetList.append(row);
     });
@@ -578,6 +607,7 @@ async function saveClipLabel(projectId, clip, label) {
   try {
     const body = await api(`/api/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(clip.id)}/annotations`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ label })
     });
     const created = body.annotation || {};
@@ -633,6 +663,165 @@ if (audioUploadForm) {
   });
 }
 
+function docMetaText(doc) {
+  const meta = doc.metadata || {};
+  const parts = [];
+  if (Array.isArray(meta.columns)) parts.push(plural(meta.columns.length, "column", "columns"));
+  if (typeof meta.row_count === "number") parts.push(plural(meta.row_count, "row", "rows"));
+  parts.push(formatBytes(doc.size_bytes));
+  return parts.join(" · ");
+}
+
+async function loadDocuments(projectId) {
+  if (!documentStatus) return;
+  documentStatus.textContent = "Loading document tables…";
+  try {
+    const body = await api(`/api/projects/${encodeURIComponent(projectId)}/assets`);
+    if (selectedId !== projectId) return;
+    currentDocuments = body.assets || [];
+    renderDocuments(projectId);
+    refreshDatasets(projectId);
+  } catch (error) {
+    if (selectedId === projectId) documentStatus.textContent = `Could not load the document tables. ${error.message}`;
+  }
+}
+
+function renderDocuments(projectId) {
+  if (!documentList || !documentStatus) return;
+  const project = projects.find(candidate => candidate.id === projectId);
+  const labels = Array.isArray(project && project.labels) ? project.labels : [];
+  documentList.replaceChildren();
+  currentDocuments.forEach(doc => {
+    const accepted = doc.accepted_boxes > 0;
+    const row = document.createElement("li");
+    row.className = "clip-row";
+    row.dataset.documentId = doc.id;
+    const details = document.createElement("div");
+    const name = document.createElement("div");
+    name.className = "asset-name";
+    name.textContent = doc.filename;
+    const metadata = document.createElement("div");
+    metadata.className = "asset-meta";
+    metadata.textContent = docMetaText(doc);
+    details.append(name, metadata);
+    const problems = Array.isArray(doc.metadata?.cell_problems) ? doc.metadata.cell_problems : [];
+    if (problems.length) {
+      const warn = document.createElement("p");
+      warn.className = "asset-help";
+      const truncated = doc.metadata?.cell_problems_truncated ? " (showing first 20)" : "";
+      warn.textContent = `${plural(problems.length, "cell check note", "cell check notes")}${truncated}: ${problems.slice(0, 3).map(p => p.message).join(" ")}`;
+      details.append(warn);
+    }
+    const actions = document.createElement("div");
+    actions.className = "clip-label-form";
+    const picker = document.createElement("select");
+    picker.setAttribute("aria-label", `Confirm field for ${doc.filename}`);
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = accepted ? "Field confirmed (choose to change)" : "Confirm a field…";
+    picker.append(placeholder);
+    labels.forEach(label => {
+      const option = document.createElement("option");
+      option.value = label;
+      option.textContent = label;
+      picker.append(option);
+    });
+    picker.disabled = !Athena.can("label") || !labels.length;
+    picker.addEventListener("change", () => {
+      if (picker.value) void saveDocumentLabel(projectId, doc, picker.value);
+      picker.value = "";
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "asset-remove";
+    remove.textContent = "Remove table";
+    remove.setAttribute("aria-label", `Remove document table ${doc.filename}`);
+    remove.dataset.needs = "label";
+    remove.addEventListener("click", () => removeDocument(projectId, doc));
+    actions.append(picker, remove);
+    row.append(details, actions);
+    documentList.append(row);
+  });
+  documentStatus.textContent = currentDocuments.length
+    ? `${plural(currentDocuments.length, "document table", "document tables")} in this project.`
+    : "No document tables yet. Choose a CSV or Excel file above to add your first one.";
+}
+
+async function saveDocumentLabel(projectId, doc, label) {
+  try {
+    const body = await api(`/api/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(doc.id)}/annotations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label })
+    });
+    const created = body.annotation || {};
+    const savedLabel = created.data && created.data.label;
+    showNotice(`The document table “${doc.filename}” was confirmed for field “${savedLabel || label}”.`);
+    await loadDocuments(projectId);
+  } catch (error) {
+    showNotice(`The field confirmation was not saved. ${error.message}`, { problem: true });
+  }
+}
+
+async function removeDocument(projectId, doc) {
+  if (!(await Athena.askConfirm({
+    title: "Remove this document table?",
+    message: `This removes “${doc.filename}” and its confirmation from the server. This cannot be undone.`,
+    keepLabel: "Keep the table",
+    confirmLabel: "Remove table"
+  }))) return;
+  const address = `/api/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(doc.id)}`;
+  try {
+    try {
+      await api(address, { method: "DELETE", expectStatus: [409] });
+    } catch (error) {
+      const inSnapshots = error.status === 409 && error.body && Array.isArray(error.body.snapshots) ? error.body.snapshots : [];
+      if (!inSnapshots.length) throw error;
+      const anyway = await Athena.askConfirm({
+        title: `“${doc.filename}” is in ${snapshotNames(inSnapshots)}`,
+        message: "If you remove this table, those snapshots keep their counts, but they can no longer be exported or compared. Remove anyway?",
+        keepLabel: "Keep the table",
+        confirmLabel: "Remove it anyway"
+      });
+      if (!anyway) return;
+      await api(`${address}?remove_from_snapshots=1`, { method: "DELETE" });
+    }
+    currentDocuments = currentDocuments.filter(item => item.id !== doc.id);
+    renderDocuments(projectId);
+    refreshDatasets(projectId);
+  } catch (error) {
+    showNotice(`The document table was not removed. ${error.message}`, { problem: true });
+  }
+}
+
+if (documentUploadForm) {
+  documentUploadForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    documentUploadError.textContent = "";
+    const files = [...(documentUploadInput.files || [])];
+    if (!files.length) {
+      documentUploadError.textContent = "Choose a CSV or Excel (.xlsx) file first.";
+      return;
+    }
+    const button = documentUploadForm.querySelector('[type="submit"]');
+    button.disabled = true;
+    try {
+      const form = new FormData();
+      files.forEach(file => form.append("images", file));
+      const body = await api(`/api/projects/${encodeURIComponent(selectedId)}/assets`, { method: "POST", body: form });
+      const added = (body.assets || []).length;
+      showNotice(added === 1 ? "1 document table was added." : `${added.toLocaleString()} document tables were added.`);
+      documentUploadInput.value = "";
+      await loadDocuments(selectedId);
+      void refreshProjectCounts();
+    } catch (error) {
+      documentUploadError.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
 // --- Corrections from check screens ----------------------------------------------------------------
 // People mark check-screen results right or wrong. A labeler pulls those pictures in here, with the computer's boxes
 // marked Needs review. The server does the work and names every picture it could not add; nothing here changes a model.
@@ -641,6 +830,22 @@ const correctionsSkipped = document.getElementById("corrections-skipped");
 const correctionsLeftOut = document.getElementById("corrections-leftout");
 const correctionsHelp = document.getElementById("corrections-help");
 const correctionsImport = document.getElementById("corrections-import");
+const correctionsTranspose = document.getElementById("corrections-transpose");
+const correctionsTransposeWrap = document.getElementById("corrections-transpose-wrap");
+
+async function toggleNegativeAsset(projectId, asset, wantNegative) {
+  try {
+    await api(`/api/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(asset.id)}/negative`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ verified_negative: wantNegative })
+    });
+    showNotice(wantNegative ? `Marked “${asset.filename}” as having no items.` : `Cleared the no-items mark on “${asset.filename}”.`);
+    await loadAssets(projectId);
+  } catch (error) {
+    showNotice(`Could not update “${asset.filename}”. ${error.message}`, { problem: true });
+  }
+}
 const correctionsResult = document.getElementById("corrections-result");
 const CORRECTIONS_BATCH = 50; // the server adds at most this many per request
 const CORRECTIONS_NOTHING = "This picture was marked wrong but nothing was marked as missed, so there is no box to teach from. Draw a box if something should be found here, or leave it.";
@@ -774,6 +979,7 @@ function renderCorrectionsCard() {
   correctionsLeftOut.replaceChildren();
   correctionsLeftOut.hidden = true;
   correctionsImport.hidden = true;
+  if (correctionsTransposeWrap) correctionsTransposeWrap.hidden = true;
   correctionsHelp.hidden = true;
   if (!data) {
     correctionsCount.textContent = corrections.failed || "Looking for corrections…";
@@ -813,6 +1019,7 @@ function renderCorrectionsCard() {
     const batch = Math.min(pending, CORRECTIONS_BATCH);
     correctionsImport.textContent = `Add ${batch} corrected ${batch === 1 ? "picture" : "pictures"} for review`;
     correctionsImport.hidden = false;
+    if (correctionsTransposeWrap) correctionsTransposeWrap.hidden = false;
     correctionsImport.disabled = corrections.busy;
     correctionsImport.setAttribute("aria-busy", String(corrections.busy));
   }
@@ -870,11 +1077,14 @@ correctionsImport.addEventListener("click", async () => {
   let body = null;
   let problem = "";
   try {
-    body = await api(`/api/projects/${encodeURIComponent(projectId)}/feedback/corrections/import`, {
+    const transpose = Boolean(correctionsTranspose && correctionsTranspose.checked);
+    const requestOptions = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}"
-    });
+    };
+    if (transpose) requestOptions.body = JSON.stringify({ transpose_rotated: true });
+    body = await api(`/api/projects/${encodeURIComponent(projectId)}/feedback/corrections/import`, requestOptions);
   } catch (error) {
     problem = error.message;
   }
@@ -2083,6 +2293,7 @@ async function deleteCurrentProject() {
     history.replaceState(null, "", location.pathname);
     imageAssetsPanel.hidden = true;
     audioAssetsPanel.hidden = true;
+    if (documentAssetsPanel) documentAssetsPanel.hidden = true;
     if (docComparePanel) docComparePanel.hidden = true;
     resetDocumentCompare(null);
     autolabelPanel.hidden = true;
@@ -2445,7 +2656,7 @@ document.getElementById("autolabel-accept").addEventListener("click", async () =
   showReviewOutcome("");
   let outcome = "";
   try {
-    const result = await reviewProposals(projectId, { action: "accept", min_confidence: minConfidence });
+    const result = await reviewProposals(projectId, { action: "accept", min_confidence: minConfidence, ...(fromScreens ? { confirm_operator_feedback: true } : {}) });
     outcome = acceptOutcomeText(result, { fromScreens });
   } catch (error) {
     outcome = `Suggestions were not accepted. ${error.message}`;
@@ -2953,23 +3164,55 @@ function setDatasetError(message = "") {
   datasetError.dataset.open = message ? "true" : "false";
 }
 
+function readinessCounts(data) {
+  const c = data?.counts || {};
+  const isGeneric = c.accepted_annotations !== undefined || c.assets !== undefined;
+  return {
+    isGeneric,
+    accepted: isGeneric ? (c.accepted_annotations || 0) : (c.accepted_boxes || 0),
+    items: isGeneric ? (c.assets || 0) : (c.images || 0),
+    totalItems: isGeneric ? (c.assets_total || 0) : (c.images_total || 0),
+    suggested: isGeneric ? (c.suggested_annotations || 0) : (c.suggested_boxes || 0),
+    unlabelled: isGeneric ? (data?.excluded?.assets_without_accepted || 0) : (data?.excluded?.images_without_accepted_boxes || 0)
+  };
+}
+
+function snapshotCounts(dataset) {
+  const c = dataset?.counts || {};
+  const isGeneric = (Array.isArray(dataset?.export_formats) && dataset.export_formats.includes("manifest")) || (c.entries !== undefined && c.images === undefined);
+  return {
+    isGeneric,
+    items: isGeneric ? (c.entries ?? 0) : (c.images ?? 0),
+    annotations: isGeneric ? (c.annotations ?? 0) : (c.boxes ?? 0),
+    missing: isGeneric ? (dataset?.missing_files || 0) : (dataset?.missing_pictures || 0)
+  };
+}
+
 function updateSaveControls() {
   const parsed = readSplitForm();
   const project = selectedProject();
   const ocr = isOcrProject(project);
+  const docFields = isDocumentFieldsProject(project);
+  const counts = dsState.readiness ? readinessCounts(dsState.readiness) : null;
   let reason = "";
   if (!Athena.can("label")) reason = Athena.reasonFor("label");
   else if (dsState.saving) reason = "Saving your snapshot…";
   else if (!dsState.readiness) reason = "Checking your work…";
-  else if (!dsState.readiness.counts.accepted_boxes) reason = ocr
+  else if (!counts.accepted) reason = ocr
     ? "You need at least one saved transcript before you can save a snapshot."
-    : "You need at least one accepted box before you can save a snapshot.";
+    : docFields
+      ? "Confirm at least one field on a document table before you can save a snapshot."
+      : counts.isGeneric
+        ? "Label at least one item before you can save a snapshot."
+        : "You need at least one accepted box before you can save a snapshot.";
   else if (!dsState.ready) reason = "Fix the problems listed above first, then press “Check again”.";
   else if (!parsed.ok) reason = parsed.message;
   datasetSave.disabled = Boolean(reason);
   datasetSaveHelp.textContent = reason || (ocr
     ? "Saving does not change your pictures or transcripts. You can save as many snapshots as you like."
-    : "Saving does not change your pictures or boxes. You can save as many snapshots as you like.");
+    : docFields
+      ? "Saving freezes a copy of this document table. You can save as many versions as you like."
+      : "Saving does not change your pictures or boxes. You can save as many snapshots as you like.");
 }
 
 function showAsset(assetId, { openIt }) {
@@ -3051,27 +3294,31 @@ function renderProblems(data) {
 }
 
 function renderReadiness(data) {
-  const counts = data.counts;
-  const left = data.excluded || {};
-  const waiting = counts.suggested_boxes || 0;
-  const noBoxPictures = left.images_without_accepted_boxes || 0;
+  const rc = readinessCounts(data);
+  const waiting = rc.suggested;
+  const noBoxPictures = rc.unlabelled;
   const hasProblems = (data.problem_count || 0) > 0;
   const project = selectedProject();
   const ocr = isOcrProject(project);
+  const docFields = isDocumentFieldsProject(project);
+  const itemNoun = docFields ? ["table", "tables"] : rc.isGeneric ? ["item", "items"] : ["picture", "pictures"];
+  const annNoun = ocr ? ["typed transcript", "typed transcripts"] : docFields ? ["confirmed field", "confirmed fields"] : rc.isGeneric ? ["saved label", "saved labels"] : ["box", "boxes"];
   datasetFacts.replaceChildren();
 
-  if (!counts.accepted_boxes) {
+  if (!rc.accepted) {
     datasetHeadline.textContent = ocr
       ? "Not ready yet: no picture has its text typed."
-      : "Not ready yet: you have no accepted boxes.";
+      : docFields
+        ? "Not ready yet: no document table has a confirmed field."
+        : rc.isGeneric
+          ? "Not ready yet: no items are labelled."
+          : "Not ready yet: you have no accepted boxes.";
   } else if (hasProblems) {
     datasetHeadline.textContent = `Not ready yet: ${plural(data.problem_count, "thing needs", "things need")} fixing before you can save a snapshot.`;
   } else {
-    datasetHeadline.textContent = ocr
-      ? `Ready. A snapshot made now would hold ${plural(counts.images, "picture", "pictures")} and ${plural(counts.accepted_boxes, "typed transcript", "typed transcripts")}.`
-      : `Ready. A snapshot made now would hold ${plural(counts.images, "picture", "pictures")} and ${plural(counts.accepted_boxes, "box", "boxes")}.`;
+    datasetHeadline.textContent = `Ready. A snapshot made now would hold ${plural(rc.items, itemNoun[0], itemNoun[1])} and ${plural(rc.accepted, annNoun[0], annNoun[1])}.`;
   }
-  datasetHeadline.dataset.state = counts.accepted_boxes && !hasProblems ? "ready" : "blocked";
+  datasetHeadline.dataset.state = rc.accepted && !hasProblems ? "ready" : "blocked";
 
   const addFact = (text, action = null) => {
     const item = dsNode("li", "dataset-fact");
@@ -3088,27 +3335,33 @@ function renderReadiness(data) {
   const firstWaiting = currentAssets.find(asset => asset.pending_boxes) || null;
   const firstAny = currentAssets[0] || null;
 
-  if (!counts.images_total) {
-    addFact("You have not added any pictures yet.", { label: "Add pictures", run: () => scrollAndFocus(imageUploadInput) });
-  } else if (!counts.accepted_boxes) {
-    addFact(ocr
-      ? "None of your pictures have their text typed yet. Open a picture and type what the handwriting says."
-      : "None of your boxes are accepted yet. Draw a box on a picture, or accept the computer’s suggestions.",
-      firstAny ? { label: ocr ? "Open a picture" : "Open a picture", run: () => (ocr ? openTranscript(project.id, firstAny) : openAnnotation(project.id, firstWaiting || firstAny)) } : null);
+  if (!rc.totalItems) {
+    if (docFields) addFact("You have not added a document table yet.", { label: "Add document table", run: () => goToPanel("document-assets-panel") });
+    else if (rc.isGeneric) addFact("You have not added any items yet.");
+    else addFact("You have not added any pictures yet.", { label: "Add pictures", run: () => scrollAndFocus(imageUploadInput) });
+  } else if (!rc.accepted) {
+    if (docFields) {
+      addFact("Confirm a field on your document table first.", { label: "Go to document tables", run: () => goToPanel("document-assets-panel") });
+    } else if (rc.isGeneric) {
+      addFact("Label at least one item before saving a snapshot.");
+    } else {
+      addFact(ocr
+        ? "None of your pictures have their text typed yet. Open a picture and type what the handwriting says."
+        : "None of your boxes are accepted yet. Draw a box on a picture, or accept the computer’s suggestions.",
+        firstAny ? { label: "Open a picture", run: () => (ocr ? openTranscript(project.id, firstAny) : openAnnotation(project.id, firstWaiting || firstAny)) } : null);
+    }
   } else {
     // When everything is fine the headline already says this; only repeat it while something blocks saving.
-    if (hasProblems) addFact(ocr
-      ? `${plural(counts.images, "picture", "pictures")} with ${plural(counts.accepted_boxes, "typed transcript", "typed transcripts")} can go into the snapshot once the problems below are fixed.`
-      : `${plural(counts.images, "picture", "pictures")} with ${plural(counts.accepted_boxes, "accepted box", "accepted boxes")} can go into the snapshot once the problems below are fixed.`);
+    if (hasProblems) addFact(`${plural(rc.items, itemNoun[0], itemNoun[1])} with ${plural(rc.accepted, annNoun[0], annNoun[1])} can go into the snapshot once the problems below are fixed.`);
   }
-  if (waiting && !ocr) {
+  if (waiting && !ocr && !rc.isGeneric) {
     addFact(`${plural(waiting, "box still says", "boxes still say")} “Needs your review”, so ${waiting === 1 ? "it is" : "they are"} left out. Accept ${waiting === 1 ? "it" : "them"} if you want ${waiting === 1 ? "it" : "them"} included.`,
       firstWaiting ? { label: "Review these boxes", run: () => openAnnotation(project.id, firstWaiting) } : null);
   }
-  if (noBoxPictures && counts.accepted_boxes) {
+  if (noBoxPictures && rc.accepted) {
     addFact(ocr
       ? `${plural(noBoxPictures, "picture has", "pictures have")} no typed text, so ${noBoxPictures === 1 ? "it is" : "they are"} left out.`
-      : `${plural(noBoxPictures, "picture has", "pictures have")} no accepted boxes, so ${noBoxPictures === 1 ? "it is" : "they are"} left out.`);
+      : `${plural(noBoxPictures, itemNoun[0], itemNoun[1])} ${noBoxPictures === 1 ? "has" : "have"} no saved labels, so ${noBoxPictures === 1 ? "it is" : "they are"} left out.`);
   }
   renderProblems(data);
   renderGroupNotes(data);
@@ -3121,10 +3374,12 @@ function renderGroupNotes(data) {
   datasetGroups.hidden = !preview || !preview.split_counts;
   if (datasetGroups.hidden) return;
   const counts = preview.split_counts;
-  datasetGroupsIntro.textContent = `If you save now, pictures would be divided into groups like this: ${SPLIT_NAMES.map(name => `${SPLIT_TITLES[name]} ${plural(counts[name].images, "picture", "pictures")}`).join(", ")}.`;
+  const groupCount = name => counts[name]?.entries ?? counts[name]?.images ?? 0;
+  const noun = counts.train?.entries !== undefined ? ["file", "files"] : ["picture", "pictures"];
+  datasetGroupsIntro.textContent = `If you save now, ${noun[1]} would be divided into groups like this: ${SPLIT_NAMES.map(name => `${SPLIT_TITLES[name]} ${plural(groupCount(name), noun[0], noun[1])}`).join(", ")}.`;
   const notes = [];
   SPLIT_NAMES.forEach(name => {
-    if (counts[name].images === 0 && (data.split_config?.[name] ?? 1) > 0) notes.push(emptyGroupSentence(name) + (name === "test" ? " You can still save, but you would have no honest final score." : " You can still save."));
+    if (groupCount(name) === 0 && (data.split_config?.[name] ?? 1) > 0) notes.push(emptyGroupSentence(name) + (name === "test" ? " You can still save, but you would have no honest final score." : " You can still save."));
   });
   notes.push(...(preview.split_notes || []));
   Object.entries(preview.class_balance || {}).forEach(([label, row]) => {
@@ -3141,12 +3396,20 @@ function duplicateWarning(duplicates) {
   return `Warning: ${plural(duplicates.groups, "set", "sets")} of identical pictures found (${plural(duplicates.images_in_groups, "picture", "pictures")} in all). Copies stay together in one group, so a model is never tested on a picture it learned from, but they make your set look bigger than it really is. Only exact copies are found. Consider removing the extras.`;
 }
 
+function selectedDocumentAssetId() {
+  if (!isDocumentFieldsProject(selectedProject()) || !currentDocuments.length) return null;
+  const confirmed = [...currentDocuments].reverse().find(doc => doc.accepted_boxes > 0);
+  return (confirmed || currentDocuments[currentDocuments.length - 1]).id;
+}
+
 function readinessUrl(projectId, parsed) {
   const query = new URLSearchParams();
   if (parsed.ok) {
     query.set("seed", String(parsed.seed));
     SPLIT_NAMES.forEach(name => query.set(name, String(parsed.split[name])));
   }
+  const docAssetId = selectedDocumentAssetId();
+  if (docAssetId) query.set("asset_id", docAssetId);
   return `/api/projects/${encodeURIComponent(projectId)}/datasets/readiness${query.size ? `?${query}` : ""}`;
 }
 
@@ -3258,12 +3521,13 @@ async function fillSnapshotDetails(projectId, dataset, container) {
   const percent = value => `${Math.round((value || 0) * 1000) / 10}%`;
   // Show what actually happened (counts from the saved snapshot), then what was asked for.
   const actual = detail.manifest?.split_counts || {};
-  const got = name => actual[name]?.images || 0;
-  container.append(dsNode("p", "asset-help", `Pictures were divided up as ${got("train")} Training, ${got("val")} Checking and ${got("test")} Final test (you asked for ${percent(config.train)} / ${percent(config.val)} / ${percent(config.test)}; shuffle number ${config.seed ?? 0}). With few pictures the real numbers can differ from the percentages.`));
+  const isGenericManifest = actual.train?.entries !== undefined || Array.isArray(detail.manifest?.entries);
+  const got = name => actual[name]?.entries ?? actual[name]?.images ?? 0;
+  container.append(dsNode("p", "asset-help", `${isGenericManifest ? "Files" : "Pictures"} were divided up as ${got("train")} Training, ${got("val")} Checking and ${got("test")} Final test (you asked for ${percent(config.train)} / ${percent(config.val)} / ${percent(config.test)}; shuffle number ${config.seed ?? 0}). With few ${isGenericManifest ? "files" : "pictures"} the real numbers can differ from the percentages.`));
   SPLIT_NAMES.filter(name => (config[name] || 0) > 0 && !got(name))
     .forEach(name => container.append(dsNode("p", "dataset-note", emptyGroupSentence(name))));
   (detail.manifest?.split_notes || []).forEach(note => container.append(dsNode("p", "dataset-note", note)));
-  container.append(buildCountsTable(dataset, detail));
+  if (!isGenericManifest) container.append(buildCountsTable(dataset, detail));
 }
 
 function filenameFrom(response, fallback) {
@@ -3337,22 +3601,25 @@ function buildSnapshotItem(projectId, dataset, open) {
   const title = dsNode("h5", "snapshot-title", `Snapshot ${dataset.version}`);
   title.id = `snapshot-title-${dataset.id}`;
   title.tabIndex = -1;
+  const sc = snapshotCounts(dataset);
   const incomplete = Boolean(dataset.is_incomplete);
-  const missing = dataset.missing_pictures || 0;
+  const missing = sc.isGeneric ? (dataset.missing_files || 0) : (dataset.missing_pictures || 0);
   const meta = dsNode("p", "snapshot-meta");
   const time = dsNode("time", "", formatWhen(dataset.created_at));
   time.dateTime = dataset.created_at;
-  meta.append("Saved ", time, ` · ${plural(dataset.counts.images, "picture", "pictures")} · ${plural(dataset.counts.boxes, "box", "boxes")}`);
+  const itemWord = sc.isGeneric ? ["file", "files"] : ["picture", "pictures"];
+  const annWord = sc.isGeneric ? ["label", "labels"] : ["box", "boxes"];
+  meta.append("Saved ", time, ` · ${plural(sc.items, itemWord[0], itemWord[1])} · ${plural(sc.annotations, annWord[0], annWord[1])}`);
   item.setAttribute("aria-labelledby", title.id);
   const heading = dsNode("div", "snapshot-head");
   heading.append(title);
   if (incomplete) {
-    heading.append(badgeNode("incomplete", `Incomplete: ${plural(missing, "picture", "pictures")} removed`));
+    heading.append(badgeNode("incomplete", `Incomplete: ${plural(missing, itemWord[0], itemWord[1])} removed`));
   }
   item.append(heading, meta);
   let incompleteNote = null;
   if (incomplete) {
-    incompleteNote = dsNode("p", "dataset-note", `Snapshot ${dataset.version} can no longer be downloaded. ${plural(missing, "picture", "pictures")} of its ${dataset.counts.images} ${missing === 1 ? "was" : "were"} removed from the project after you saved it. Its numbers and counts are kept as they were. To get a download, save a new snapshot.`);
+    incompleteNote = dsNode("p", "dataset-note", `Snapshot ${dataset.version} can no longer be downloaded. ${plural(missing, itemWord[0], itemWord[1])} of its ${sc.items} ${missing === 1 ? "was" : "were"} removed from the project after you saved it. Its numbers and counts are kept as they were. To get a download, save a new snapshot.`);
     incompleteNote.id = `snapshot-incomplete-${dataset.id}`;
     item.append(incompleteNote);
     if (dataset.incomplete_reason) {
@@ -3378,7 +3645,10 @@ function buildSnapshotItem(projectId, dataset, open) {
   download.setAttribute("aria-label", `Download snapshot ${dataset.version}`);
   const fieldset = dsNode("fieldset", "snapshot-format");
   fieldset.append(dsNode("legend", "", `Download snapshot ${dataset.version} as`));
-  DOWNLOAD_FORMATS.forEach((choice, index) => {
+  const formats = sc.isGeneric
+    ? [{ value: "manifest", label: "Frozen files (.zip)", help: "Your saved files packaged in one zip download." }]
+    : DOWNLOAD_FORMATS;
+  formats.forEach((choice, index) => {
     const id = `format-${dataset.id}-${choice.value}`;
     const label = dsNode("label", "format-choice");
     label.htmlFor = id;
@@ -3488,18 +3758,25 @@ async function saveSnapshot() {
   dsState.saving = true;
   updateSaveControls();
   try {
+    const payload = { seed: parsed.seed, split: parsed.split };
+    const docAssetId = selectedDocumentAssetId();
+    if (docAssetId) payload.asset_id = docAssetId;
     const body = await api(`/api/projects/${encodeURIComponent(projectId)}/datasets`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ seed: parsed.seed, split: parsed.split })
+      body: JSON.stringify(payload)
     });
     const dataset = body.dataset;
+    const sc = snapshotCounts(dataset);
     dsState.saving = false;
     dsState.details.set(dataset.id, dataset);
     await loadSnapshots(projectId, dataset.id);
-    snapshotsStatus.textContent = `Snapshot ${dataset.version} saved: ${plural(dataset.counts.images, "picture", "pictures")} and ${plural(dataset.counts.boxes, "box", "boxes")}. It will never change. Choose a format below to download it.`;
+    snapshotsStatus.textContent = sc.isGeneric
+      ? `Snapshot ${dataset.version} saved: ${plural(sc.items, "file", "files")} and ${plural(sc.annotations, "label", "labels")}. It will never change.`
+      : `Snapshot ${dataset.version} saved: ${plural(sc.items, "picture", "pictures")} and ${plural(sc.annotations, "box", "boxes")}. It will never change. Choose a format below to download it.`;
     void loadDatasetReadiness(projectId);
     void refreshProjectCounts();
+    if (isDocumentFieldsProject(selectedProject())) void loadDocumentCompareVersions(projectId);
   } catch (error) {
     dsState.saving = false;
     if (error.status === 422) {
@@ -4576,7 +4853,8 @@ function trRenderLicence(tool) {
 
 // --- The form: snapshot, tool and settings ------------------------------------------------
 function trSnapshotLabel(snapshot) {
-  return `Snapshot ${snapshot.version} · saved ${formatWhen(snapshot.created_at)} · ${plural(snapshot.counts.images, "picture", "pictures")}${snapshot.is_incomplete ? " · incomplete" : ""}`;
+  const sc = snapshotCounts(snapshot);
+  return `Snapshot ${snapshot.version} · saved ${formatWhen(snapshot.created_at)} · ${plural(sc.items, sc.isGeneric ? "file" : "picture", sc.isGeneric ? "files" : "pictures")}${snapshot.is_incomplete ? " · incomplete" : ""}`;
 }
 
 // One request per snapshot at a time: several callers that ask together share the first one's answer.
@@ -7068,6 +7346,7 @@ function renderWorkspace() {
   if (!project) {
     imageAssetsPanel.hidden = true;
     audioAssetsPanel.hidden = true;
+    if (documentAssetsPanel) documentAssetsPanel.hidden = true;
     if (docComparePanel) docComparePanel.hidden = true;
     if (docCompareState.projectId !== null) resetDocumentCompare(null);
     datasetPanel.hidden = true;

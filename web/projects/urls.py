@@ -124,6 +124,11 @@ urlpatterns = [
         name="operation-screen-versions",
     ),
     path(
+        "api/operations/<uuid:operation_id>/board-preview",
+        operation_views.operation_board_preview,
+        name="operation-board-preview",
+    ),
+    path(
         "api/operation-drafts/<uuid:draft_id>/release-bundles",
         operation_views.operation_release_bundles,
         name="operation-release-bundles",
@@ -197,6 +202,11 @@ urlpatterns = [
         "api/projects/<uuid:project_id>/assets/<uuid:asset_id>",
         views.project_asset_detail,
         name="project-asset-detail",
+    ),
+    path(
+        "api/projects/<uuid:project_id>/assets/<uuid:asset_id>/negative",
+        views.project_asset_negative,
+        name="project-asset-negative",
     ),
     path(
         "api/projects/<uuid:project_id>/assets/<uuid:asset_id>/content",
