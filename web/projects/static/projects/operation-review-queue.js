@@ -107,6 +107,7 @@
         const createdCount = res.counts?.created ?? 0;
         const existingCount = res.counts?.existing ?? 0;
         statusEl.textContent = `Captured ${createdCount} new pending review item(s) (${existingCount} already in queue).`;
+        document.dispatchEvent(new CustomEvent("athena:review-updated", { detail: { operationId: currentDraft?.operation_id } }));
       }));
     }
     captureEl.append(
@@ -226,6 +227,7 @@
       });
       await refreshAll();
       statusEl.textContent = `Example marked as ${nextStatus}.`;
+      document.dispatchEvent(new CustomEvent("athena:review-updated", { detail: { operationId: currentDraft?.operation_id } }));
     });
   }
 
@@ -240,6 +242,7 @@
       });
       await refreshAll();
       statusEl.textContent = `Updated ${res.updated_count ?? ids.length} example(s) to ${nextStatus}.`;
+      document.dispatchEvent(new CustomEvent("athena:review-updated", { detail: { operationId: currentDraft?.operation_id } }));
     });
   }
 
@@ -397,6 +400,7 @@
         noteInput.value = "";
         await refreshAll();
         statusEl.textContent = "Verified negative saved to accepted truth.";
+        document.dispatchEvent(new CustomEvent("athena:review-updated", { detail: { operationId: currentDraft?.operation_id } }));
       });
     });
 
@@ -469,6 +473,20 @@
     for (const note of manifest.notes || []) {
       splitsEl.append(el("p", { class: "a-help rq-split-note", text: note }));
     }
+    const toTeachingBtn = el("button", {
+      type: "button",
+      class: "a-btn",
+      text: "Continue to guided training",
+      "data-testid": "rq-continue-to-teaching"
+    });
+    toTeachingBtn.addEventListener("click", () => {
+      document.dispatchEvent(new CustomEvent("athena:guide-section-focus", {
+        detail: { sectionId: "teaching-section", draftId: currentDraft?.id || null }
+      }));
+      const target = document.getElementById("teaching-section");
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    splitsEl.append(toTeachingBtn);
   }
 
   async function fetchQueueData(opId) {

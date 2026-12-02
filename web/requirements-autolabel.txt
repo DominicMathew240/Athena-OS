@@ -33,7 +33,7 @@ onnxruntime==1.32.0
 # Handwriting OCR backend ("ocr-trocr", projects/training/ocr_trocr.py; added 2026-11-19). Runs on the pins above
 # (torch, transformers) plus Pillow from web/requirements.txt; needs NOTHING new: the fine-tuning loop is Athena's
 # own code over transformers' TrOCRProcessor / VisionEncoderDecoderModel. The base weights
-# (microsoft/trocr-small-handwritten, MIT on its model card, about 258 MB) are downloaded at runtime, not from pip:
+# (microsoft/trocr-small-handwritten, licence not verified on re-check 2026-11-19 — weights not cleared; see docs/LICENSE_AUDIT.md §5, about 258 MB) are downloaded at runtime, not from pip:
 # admin-gated by the same "Ready-made model downloads" switch as every ready-made model, fetched from
 # huggingface.co/*.hf.co only, cached under <data home>/models/pretrained/trocr/. Nothing to add here.
 #

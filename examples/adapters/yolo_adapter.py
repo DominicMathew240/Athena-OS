@@ -46,6 +46,14 @@ class YOLOAdapter(ModelAdapter):
     with no network fetch — useful for interface-conformance testing
     without downloading weights. Swap in a pretrained `.pt` for real
     detection.
+
+    LICENSING WARNING: `ultralytics` (and pretrained Ultralytics YOLO weights)
+    is licensed under AGPL-3.0 unless you hold a separate paid Ultralytics
+    Enterprise license. Installing and running `ultralytics` inside a hosted,
+    networked, or combined service can subject the combined service to AGPL-3.0
+    copyleft obligations (including section 13 network-use source disclosure).
+    Obtain legal review before enabling it in closed or commercial services;
+    see `docs/LICENSE_AUDIT.md` §4.
     """
 
     ADAPTER_NAME = "yolo-ultralytics"
@@ -59,10 +67,12 @@ class YOLOAdapter(ModelAdapter):
     ) -> None:
         if YOLO is None:
             raise ImportError(
-                "The 'ultralytics' package is required to use YOLOAdapter. "
-                "Install it with `pip install ultralytics`. Note: ultralytics is licensed "
-                "AGPL-3.0 (or Ultralytics Enterprise); installing it makes your deployment "
-                "subject to those terms. See docs/LICENSE_AUDIT.md."
+                "The 'ultralytics' package is required to use YOLOAdapter "
+                "(optional install: `pip install ultralytics`). WARNING: ultralytics is "
+                "licensed AGPL-3.0 (unless covered by a paid Ultralytics Enterprise "
+                "license); installing and running it in a hosted or combined service may "
+                "expose the combined service to AGPL-3.0 section 13 source-disclosure "
+                "obligations. Obtain legal clearance first — see docs/LICENSE_AUDIT.md §4."
             )
         self._model = YOLO(model_spec)
         self._adapter_version = adapter_version

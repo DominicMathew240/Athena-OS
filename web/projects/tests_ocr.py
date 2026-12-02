@@ -458,6 +458,19 @@ class BackendRulesTests(OcrBase):
             self.assertFalse(availability.ok)
             self.assertIn("not installed", availability.message)
 
+    def test_license_metadata_and_start_text_do_not_claim_mit_clearance(self) -> None:
+        [option] = self.backend.start_options(WORKER_OFF)
+        self.assertIn("not verified", self.backend.license_note)
+        self.assertIn("not cleared", self.backend.license_note)
+        self.assertIn("legal-review-checklist.md", self.backend.license_note)
+        self.assertIn("not verified", self.backend.description)
+        self.assertNotIn("mit", self.backend.description.lower())
+        self.assertIn("not verified", option["summary"])
+        self.assertNotIn("mit", option["summary"].lower())
+        self.assertIn("not verified", option["licence_plain"])
+        self.assertIn("not cleared", option["licence_plain"])
+        self.assertNotIn("mit", option["licence_plain"].lower())
+
     def test_config_validation(self) -> None:
         defaults = self.backend.default_config()
         self.assertEqual(self.backend.validate_config({}), defaults)
@@ -593,6 +606,8 @@ class BackendRulesTests(OcrBase):
         self.assertEqual(first["sha256"], hashlib.sha256(payload("pytorch_model.bin")).hexdigest())
         self.assertEqual(first["bytes"], len(payload("pytorch_model.bin")))
         self.assertEqual(set(first["files"]), set(ocr_trocr.BASE_FILES))
+        self.assertIn("not cleared", first["licence_declared"])
+        self.assertNotIn("mit", first["licence_declared"].lower())
 
     def test_a_file_that_does_not_match_its_pinned_checksum_is_discarded(self) -> None:
         from .training import ocr_trocr
@@ -780,7 +795,7 @@ class TinyRunTests(OcrBase):
             mock.patch.object(ocr_trocr, "ensure_base_model", return_value={
                 "repo_id": "microsoft/trocr-small-handwritten", "what": "tiny test model",
                 "revision": ocr_trocr.REVISION, "source_url": "https://example.invalid/pytorch_model.bin",
-                "sha256": "0" * 64, "bytes": 1, "files": {}, "licence_declared": "mit (model card)",
+                "sha256": "0" * 64, "bytes": 1, "files": {}, "licence_declared": "none found (unverified on re-check 2026-11-19; weights not cleared - see license_note)",
                 "from": "cache",
             }),
             mock.patch.object(ocr_trocr.OcrTrOCRBackend, "_load_base_model", staticmethod(tiny_model_and_processor)),
@@ -877,7 +892,7 @@ class RunnerIntegrationTests(OcrBase):
             mock.patch.object(ocr_trocr, "ensure_base_model", return_value={
                 "repo_id": "microsoft/trocr-small-handwritten", "what": "tiny test model",
                 "revision": ocr_trocr.REVISION, "source_url": "https://example.invalid/pytorch_model.bin",
-                "sha256": "0" * 64, "bytes": 1, "files": {}, "licence_declared": "mit (model card)",
+                "sha256": "0" * 64, "bytes": 1, "files": {}, "licence_declared": "none found (unverified on re-check 2026-11-19; weights not cleared - see license_note)",
                 "from": "cache",
             }),
             mock.patch.object(ocr_trocr.OcrTrOCRBackend, "_load_base_model", staticmethod(tiny_model_and_processor)),

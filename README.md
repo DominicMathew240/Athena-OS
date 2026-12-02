@@ -66,7 +66,7 @@ from the vision recipe. All recipes below are **available** in the registry toda
 |---|---|---|---|
 | `vision-detection` (default) | JPEG/PNG/WebP | Boxes (+ optional SAM+CLIP suggestions) | `torchvision-fasterrcnn` (CPU); COCO/YOLO export |
 | `audio-classification` | WAV clips | One label per clip | `audio-wav-cnn` (ONNX-or-torch artifact) |
-| `handwriting-ocr` | Handwriting pictures | Typed transcript per picture | `ocr-trocr` (Microsoft TrOCR fine-tune; admin-gated download) |
+| `handwriting-ocr` | Handwriting pictures | Typed transcript per picture | `ocr-trocr` (Microsoft TrOCR fine-tune; admin-gated download; base-weight licence not verified — see `web/DEPLOYMENT.md`) |
 | `tabular-prediction` | One CSV/XLSX | Choose the target column | `tabular-sklearn` ensemble |
 | `text-classification` | CSV of `{text, label}` | Label column categories | `text-sklearn` (bag-of-words / TF-IDF + linear) |
 | `signal-classification` | Wide-format signal CSV | Label column categories | `signal-sklearn` (window stats + linear); forecasting/anomaly out of scope |
@@ -191,9 +191,12 @@ console as a complete production operations stack or a finished dataset manager.
 ## Licences
 
 Code is Apache-2.0 ([`LICENSE`](LICENSE)); docs are CC-BY-4.0 ([`docs/LICENSE`](docs/LICENSE)). Third-party
-notices: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Model weights that the auto-labeller downloads have
-their own terms, including a caveat on CLIP: see the licence audit and the "Licences and model terms" section of
-[`web/DEPLOYMENT.md`](web/DEPLOYMENT.md). The audit is an engineering review, not legal advice.
+notices: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Model weights that the auto-labeller and training
+workers download at runtime have their own terms — including an unresolved deployed-use caveat on CLIP and
+unverified/uncleared base-weight licensing on TrOCR: see [`docs/LICENSE_AUDIT.md`](docs/LICENSE_AUDIT.md)
+(*"This is an engineering audit, not legal advice"*), the "Licences and model terms" section of
+[`web/DEPLOYMENT.md`](web/DEPLOYMENT.md), and [`docs/guides/legal-review-checklist.md`](docs/guides/legal-review-checklist.md)
+before making any public or commercial claims.
 
 ## Where to start
 

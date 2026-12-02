@@ -8,10 +8,19 @@ from django.http import HttpRequest, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_http_methods
 
-from .models import Operation, OperationExecution, OperationLearningExample, OperationSourceRecording
+from .models import (
+    ModelVersion,
+    Operation,
+    OperationDraft,
+    OperationExecution,
+    OperationLearningExample,
+    OperationSourceRecording,
+    OperationTrainingJob,
+)
 from .operation_views import _error, _json_body, _no_store
 from .operations import examples as learning_examples
 from .operations import splits as learning_splits
+from .operations import teaching as learning_teaching
 from .permissions import access
 
 
@@ -204,3 +213,126 @@ def operation_learning_splits(request: HttpRequest, operation_id):
     except (TypeError, ValueError) as error:
         return _error(str(error) or "Could not build dataset splits.")
     return _no_store(JsonResponse(manifest))
+
+
+@access()
+@require_http_methods(["GET"])
+def operation_teaching_overview(request: HttpRequest, operation_id):
+    """Return compatible starting models and guided teaching job history for one operation (T36)."""
+    operation = _owner_operation(request, operation_id)
+    return _no_store(JsonResponse(learning_teaching.teaching_overview(operation=operation, user=request.user)))
+
+
+@access(POST="train")
+@require_http_methods(["GET", "POST"])
+def operation_teaching_jobs(request: HttpRequest, operation_id):
+    """List or start guided teaching jobs for one owned operation (T36)."""
+    operation = _owner_operation(request, operation_id)
+    if request.method == "GET":
+        jobs = (
+            OperationTrainingJob.objects.filter(operation=operation)
+            .select_related("base_model_version", "base_model_version__project")
+            [:20]
+        )
+        return _no_store(
+            JsonResponse(
+                {
+                    "schema": "t36.teaching_jobs.v1",
+                    "jobs": [learning_teaching.serialize_job(j) for j in jobs],
+                }
+            )
+        )
+
+    try:
+        payload = _json_body(request)
+        if not isinstance(payload, dict):
+            raise ValueError("Send a JSON object.")
+        raw_model_id = payload.get("base_model_version_id")
+        if not raw_model_id:
+            raise ValueError("Choose a compatible starting model.")
+        try:
+            model_uuid = uuid.UUID(str(raw_model_id))
+        except (ValueError, TypeError) as error:
+            raise ValueError("Provide a valid starting model id.") from error
+
+        base_model = get_object_or_404(
+            ModelVersion.objects.select_related("project", "training_run", "training_run__dataset_version"),
+            id=model_uuid,
+            training_run__created_by=request.user,
+        )
+        draft = None
+        if payload.get("draft_id"):
+            try:
+                draft_uuid = uuid.UUID(str(payload["draft_id"]))
+            except (ValueError, TypeError) as error:
+                raise ValueError("Provide a valid operation draft.") from error
+            draft = get_object_or_404(
+                OperationDraft, id=draft_uuid, operation=operation, created_by=request.user
+            )
+
+        grouping = str(payload.get("grouping") or learning_splits.GROUPING_RECORDING)
+        preset = str(payload.get("preset") or "quick")
+        epochs = payload.get("epochs")
+        learning_rate = payload.get("learning_rate")
+        job = learning_teaching.start_teaching_job(
+            operation=operation,
+            user=request.user,
+            base_model_version=base_model,
+            draft=draft,
+            grouping=grouping,
+            preset=preset,
+            epochs=epochs,
+            learning_rate=learning_rate,
+        )
+    except learning_teaching.TeachingError as error:
+        return _error(str(error), status=error.status)
+    except (TypeError, ValueError) as error:
+        return _error(str(error) or "Could not start guided teaching.")
+    return _no_store(JsonResponse({"job": learning_teaching.serialize_job(job)}, status=201))
+
+
+def _owner_teaching_job(request: HttpRequest, job_id) -> OperationTrainingJob:
+    return get_object_or_404(
+        OperationTrainingJob.objects.select_related(
+            "operation",
+            "base_model_version",
+            "base_model_version__project",
+            "base_model_version__training_run",
+            "base_model_version__training_run__dataset_version",
+            "draft",
+        ),
+        id=job_id,
+        operation__created_by=request.user,
+    )
+
+
+@access()
+@require_http_methods(["GET"])
+def operation_teaching_job_detail(request: HttpRequest, job_id):
+    """Return status, progress, and exact lineage for one guided teaching job (T36)."""
+    job = _owner_teaching_job(request, job_id)
+    return _no_store(JsonResponse({"job": learning_teaching.serialize_job(job)}))
+
+
+@access(POST="train")
+@require_http_methods(["POST"])
+def operation_teaching_job_cancel(request: HttpRequest, job_id):
+    """Cancel a queued or running guided teaching job cleanly (T36)."""
+    job = _owner_teaching_job(request, job_id)
+    try:
+        updated = learning_teaching.cancel_teaching_job(job=job, user=request.user)
+    except learning_teaching.TeachingError as error:
+        return _error(str(error), status=error.status)
+    return _no_store(JsonResponse({"job": learning_teaching.serialize_job(updated)}))
+
+
+@access(POST="train")
+@require_http_methods(["POST"])
+def operation_teaching_job_retry(request: HttpRequest, job_id):
+    """Retry a failed or cancelled guided teaching job preserving lineage (T36)."""
+    job = _owner_teaching_job(request, job_id)
+    try:
+        retried = learning_teaching.retry_teaching_job(job=job, user=request.user)
+    except learning_teaching.TeachingError as error:
+        return _error(str(error), status=error.status)
+    return _no_store(JsonResponse({"job": learning_teaching.serialize_job(retried)}, status=201))

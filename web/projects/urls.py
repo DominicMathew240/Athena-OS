@@ -179,6 +179,31 @@ urlpatterns = [
         name="operation-learning-splits",
     ),
     path(
+        "api/operations/<uuid:operation_id>/teaching",
+        example_views.operation_teaching_overview,
+        name="operation-teaching-overview",
+    ),
+    path(
+        "api/operations/<uuid:operation_id>/teaching-jobs",
+        example_views.operation_teaching_jobs,
+        name="operation-teaching-jobs",
+    ),
+    path(
+        "api/operation-teaching-jobs/<uuid:job_id>",
+        example_views.operation_teaching_job_detail,
+        name="operation-teaching-job-detail",
+    ),
+    path(
+        "api/operation-teaching-jobs/<uuid:job_id>/cancel",
+        example_views.operation_teaching_job_cancel,
+        name="operation-teaching-job-cancel",
+    ),
+    path(
+        "api/operation-teaching-jobs/<uuid:job_id>/retry",
+        example_views.operation_teaching_job_retry,
+        name="operation-teaching-job-retry",
+    ),
+    path(
         "api/operation-drafts/<uuid:draft_id>/recording",
         recording_views.operation_recording,
         name="operation-recording",

@@ -1605,3 +1605,86 @@ class SourceCredential(models.Model):
 
     def __str__(self) -> str:
         return f"credential for {self.source_id}"
+
+
+class OperationTrainingJob(_GuardedModel):
+    """Guided operation fine-tuning job linking reviewed splits, compatible model, and config lineage (T36).
+
+    Immutable lineage fields freeze the exact T35 split manifest digest, base model artifact
+    digest, and validated training config digest at job creation. Progress, cancellation, and
+    retry state transition cleanly without mutating active release bundles.
+    """
+
+    QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED = "queued", "running", "succeeded", "failed", "cancelled"
+    STATUS_CHOICES = [
+        (QUEUED, "Queued"),
+        (RUNNING, "Running"),
+        (SUCCEEDED, "Succeeded"),
+        (FAILED, "Failed"),
+        (CANCELLED, "Cancelled"),
+    ]
+    ACTIVE_STATUSES = (QUEUED, RUNNING)
+    TERMINAL_STATUSES = (SUCCEEDED, FAILED, CANCELLED)
+    IMMUTABLE_FIELDS = (
+        "operation",
+        "base_model_version",
+        "base_model_artifact_sha256",
+        "grouping",
+        "split_config",
+        "split_manifest_sha256",
+        "split_manifest",
+        "backend",
+        "config",
+        "config_sha256",
+    )
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    operation = models.ForeignKey(Operation, on_delete=models.PROTECT, related_name="training_jobs")
+    draft = models.ForeignKey(
+        OperationDraft, null=True, blank=True, on_delete=models.SET_NULL, related_name="training_jobs"
+    )
+    base_model_version = models.ForeignKey(
+        ModelVersion, on_delete=models.PROTECT, related_name="operation_teaching_jobs"
+    )
+    base_model_artifact_sha256 = models.CharField(max_length=64)
+    result_model_version = models.ForeignKey(
+        ModelVersion, null=True, blank=True, on_delete=models.SET_NULL, related_name="derived_operation_teaching_jobs"
+    )
+    retried_from = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="retries"
+    )
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+
+    grouping = models.CharField(max_length=32, default="by_recording")
+    split_config = models.JSONField(default=dict)
+    split_manifest_sha256 = models.CharField(max_length=64)
+    split_manifest = models.JSONField(default=dict)
+    verified_example_count = models.PositiveIntegerField(default=0)
+
+    backend = models.CharField(max_length=80, default="torchvision-frcnn")
+    config = models.JSONField(default=dict)
+    config_sha256 = models.CharField(max_length=64)
+
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=QUEUED)
+    progress = models.FloatField(default=0.0)
+    status_message = models.TextField(blank=True, default="")
+    cancel_requested = models.BooleanField(default=False)
+    error = models.TextField(blank=True, default="")
+    metrics = models.JSONField(default=dict)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("operation",),
+                condition=models.Q(status__in=("queued", "running")),
+                name="operationtrainingjob_one_active_per_op",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.operation_id}:{self.status}:{self.split_manifest_sha256[:8]}"

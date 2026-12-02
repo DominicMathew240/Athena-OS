@@ -829,7 +829,10 @@ that cannot teach yet. On `POST …/training/runs`:
   reusing the box-shaped found/missed wording.
 - **OCR** (`recipe: "handwriting-ocr"`): leaving `backend` out selects `ocr-trocr`; naming any other backend is a plain
   400 ("This project reads handwriting, so its runs use the ocr-trocr backend. …"). The backend fine-tunes
-  `microsoft/trocr-small-handwritten` (about 258 MB; MIT on its model card) — the weights are fetched only when the
+  `microsoft/trocr-small-handwritten` (about 258 MB; **licence not verified** on 2026-11-19 re-check — no LICENSE file
+  or `license:` tag in the Hugging Face repository, so base weights are **not cleared** for commercial use; see
+  [`LICENSE_AUDIT.md`](LICENSE_AUDIT.md) §5 and [`guides/legal-review-checklist.md`](guides/legal-review-checklist.md)
+  §3b) — the weights are fetched only when the
   administrator download switch is on (the D-FINE pattern, `torchvision_frcnn.downloads_allowed`), from
   `huggingface.co`/`*.hf.co` only, with the licence note and acknowledgement tick (`acknowledge_pretrained_terms`)
   enforced exactly like every ready-made start. Tests never download anything (the network is refused; the model is

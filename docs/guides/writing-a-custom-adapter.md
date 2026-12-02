@@ -99,7 +99,9 @@ in [`tests/test_interfaces_conformance.py`](../../tests/test_interfaces_conforma
 
 > **Licence warning:** running the YOLO example requires `pip install ultralytics`, which is
 > **AGPL-3.0** (network use included). Athena does not depend on or install it; you take on its
-> terms if you do. See [`../LICENSE_AUDIT.md`](../LICENSE_AUDIT.md) §4.
+> terms if you do. See [`../LICENSE_AUDIT.md`](../LICENSE_AUDIT.md) §4 and
+> [`legal-review-checklist.md`](legal-review-checklist.md) §6 before commercial or public claims.
+> This is not legal advice.
 
 ## Step 4: register with a Runtime
 

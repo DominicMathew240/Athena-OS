@@ -381,7 +381,7 @@ class OcrOneClickSnapshotTests(TeachGeneralBase):
             mock.patch.object(ocr_trocr, "ensure_base_model", return_value={
                 "repo_id": "microsoft/trocr-small-handwritten", "what": "tiny test model",
                 "revision": ocr_trocr.REVISION, "source_url": "https://example.invalid/pytorch_model.bin",
-                "sha256": "0" * 64, "bytes": 1, "files": {}, "licence_declared": "mit (model card)",
+                "sha256": "0" * 64, "bytes": 1, "files": {}, "licence_declared": "none found (unverified on re-check 2026-11-19; weights not cleared - see license_note)",
                 "from": "cache",
             }),
             mock.patch.object(ocr_trocr.OcrTrOCRBackend, "_load_base_model", staticmethod(tiny_model_and_processor)),

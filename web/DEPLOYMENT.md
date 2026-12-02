@@ -142,16 +142,20 @@ three recipes. Nothing new is installed for the tabular recipe — it is registe
 not in this release.
 
 **The TrOCR weight download.** The first handwriting run needs the ready-made base model
-(`microsoft/trocr-small-handwritten`, about 258 MB, MIT licence declared on its model card). It is fetched **only**
+(`microsoft/trocr-small-handwritten`, about 258 MB; **licence not verified** on 2026-11-19 re-check — base weights
+are **not cleared** for commercial or redistributed use). It is fetched **only**
 when the same administrator switch as every ready-made model is on — the console's **Access → Ready-made model
 downloads**, or `ATHENA_TRAINING_ALLOW_DOWNLOAD=1` in the training helper's environment (see
 [Ready-made starting models](#ready-made-starting-models-in-the-teach-panel); the precedence rules there apply
 unchanged). The download runs in the training worker (never the web process), from `huggingface.co` and `*.hf.co`
-only, each file cut off past its expected size and the safetensors file checksum-verified by the loader; it is cached
+only, at a pinned commit SHA, with every pinned file (`config.json`, `preprocessor_config.json`, `pytorch_model.bin`)
+cut off past its expected size and SHA-256-verified before use; it is cached
 under `<data home>/models/pretrained/trocr/` so it happens once. The Teach start option shows the licence note and
 requires the acknowledgement tick before the run, exactly like the torchvision COCO start and D-FINE. The licence
-summary is in [Licences and model terms](#licences-and-model-terms) and the engineering detail in
-[`docs/LICENSE_AUDIT.md`](../docs/LICENSE_AUDIT.md) §5 (added 2026-11-19); none of it is legal advice.
+summary is in [Licences and model terms](#licences-and-model-terms), the engineering detail is in
+[`docs/LICENSE_AUDIT.md`](../docs/LICENSE_AUDIT.md) §5 (re-checked 2026-11-19), and
+[`docs/guides/legal-review-checklist.md`](../docs/guides/legal-review-checklist.md) §3b lists the legal questions to
+resolve before making any public or commercial claims; none of it is legal advice.
 
 **What was verified.** Both new recipes were exercised by the test suite in two environments: the ML venv (a real
 12-epoch audio training run on generated two-tone WAVs; a full OCR fine-tune with the base model stubbed, because
@@ -212,17 +216,19 @@ auto-suggested: a re-run would delete their unreviewed boxes, so the job leaves 
 
 ## Licences and model terms
 
-Athena OS is Apache-2.0, and the auto-label worker downloads third-party model weights at runtime that are
+Athena OS is Apache-2.0, and the auto-label and training workers can download third-party model weights at runtime that are
 **not** covered by that licence. They are not in the repository or the Docker image; your worker fetches them
-from Hugging Face on first use, so their terms apply to *you*. This section summarises
-[`docs/LICENSE_AUDIT.md`](../docs/LICENSE_AUDIT.md) (audit date 2026-10-16, an engineering audit, **not legal advice**);
-read its §5 for the sources.
+from Hugging Face or `download.pytorch.org` on first use, so their terms apply to *you*. This section summarises
+[`docs/LICENSE_AUDIT.md`](../docs/LICENSE_AUDIT.md) (audit date 2026-10-16, second pass 2026-11-19;
+*"This is an engineering audit, not legal advice"*) and
+[`docs/guides/legal-review-checklist.md`](../docs/guides/legal-review-checklist.md) (consult before any public or
+commercial claims); read audit §5 for the primary sources.
 
 | Model | What the audit verified | Practical reading |
 | --- | --- | --- |
-| SAM `facebook/sam-vit-base` | Hugging Face tag and model card declare **Apache-2.0**; the upstream repository's LICENSE is Apache-2.0. | Commercial use is permitted; keep the Apache-2.0 notice. The SA-1B *training dataset* has its own research licence that governs downloading the dataset, not using the weights; its text could not be fetched, so its terms are unverified. |
-| CLIP `openai/clip-vit-base-patch32` | The Hugging Face repo **declares no licence** (no `license:` tag, no LICENSE file; rechecked 2026-10-17). The upstream code repo `openai/CLIP` is MIT, but that licence covers "the Software" in that repo, and no statement explicitly licensing the *weights* was found. The model card says: "**Any** deployed use case of the model - whether commercial or not - is currently out of scope." It also lists "surveillance and facial recognition" use as always out of scope, and says the training data (web-crawled image-caption data) will not be released. | This is an intended-use statement, not a licence term, but a customer or regulator can point to it, and running the auto-labeller on your server is a deployed use. Athena's design (CLIP only proposes labels, a person must accept each one) reduces the exposure; it does not remove it. **Do not describe these weights as MIT-licensed or cleared for commercial use.** |
-| TrOCR `microsoft/trocr-small-handwritten` (handwriting recipe, added 2026-11-19) | The Hugging Face model card declares **MIT** (the audit's engineering read of the card's own licence statement; the repository's licence file was not opened — see [`docs/LICENSE_AUDIT.md`](../docs/LICENSE_AUDIT.md) §5, added 2026-11-19). Downloaded at runtime, admin-gated (the same switch as every ready-made model), from `huggingface.co`/`*.hf.co` only, size-capped and checksum-verified, cached under `<data home>/models/pretrained/trocr/`. | MIT is permissive: commercial use appears fine, keep Microsoft's notice if you redistribute the base or your fine-tuned artifact, and state your changes. The model card's training data (the IAM Handwriting Database) has its own terms for the *dataset*; whether they reach the trained weights was not researched — unverified. Models you teach also derive from your own pictures; check you may use them. Not legal advice. |
+| SAM `facebook/sam-vit-base` | Hugging Face tag and model card declare **Apache-2.0**; the upstream repository's LICENSE is Apache-2.0 (re-checked 2026-11-19). | Commercial use is permitted; keep the Apache-2.0 notice. The SA-1B *training dataset* has its own research licence that governs downloading the dataset, not using the weights; its text could not be fetched, so its terms are unverified. |
+| CLIP `openai/clip-vit-base-patch32` | The Hugging Face repo **declares no licence** (no `license:` tag, no LICENSE file; rechecked 2026-10-17 and 2026-11-19). The upstream code repo `openai/CLIP` is MIT, but that licence covers "the Software" in that repo, and no statement explicitly licensing the *weights* was found. The model card says: "**Any** deployed use case of the model - whether commercial or not - is currently out of scope." It also lists "surveillance and facial recognition" use as always out of scope, and says the training data (web-crawled image-caption data) will not be released. | This is an intended-use statement, not a licence term, but a customer or regulator can point to it, and running the auto-labeller on your server is a deployed use. Athena's design (CLIP only proposes labels, a person must accept each one) reduces the exposure; it does not remove it. **Do not describe these weights as MIT-licensed or cleared for commercial use.** |
+| TrOCR `microsoft/trocr-small-handwritten` (handwriting recipe, added 2026-11-19; re-checked 2026-11-19) | **Licence not verified — weights not cleared.** Second-pass review (2026-11-19) found **no `license:` tag, no LICENSE file, and no licence text** in the Hugging Face repository at `main` or the pinned commit (an earlier `license: mit` reading could not be reproduced — see [`docs/LICENSE_AUDIT.md`](../docs/LICENSE_AUDIT.md) §5 and risk 2b). Related upstream code (`microsoft/unilm`) is MIT and sibling `trocr-base-handwritten` is tagged MIT, while other sibling TrOCR repos carry no tag; whether any licence covers these weights is **unverified**. Downloaded at runtime, admin-gated (the same switch as every ready-made model), from `huggingface.co`/`*.hf.co` only, size-capped and SHA-256-verified, cached under `<data home>/models/pretrained/trocr/`. | **Treat these base weights and models fine-tuned from them as not cleared for commercial or redistributed use** until legal review confirms a licence or you substitute a cleared base model. The IAM Handwriting Database training-data terms could not be fetched on 2026-11-19 (**unverified**). Models you teach also derive from your own pictures; check you may use them. Consult [`docs/guides/legal-review-checklist.md`](../docs/guides/legal-review-checklist.md) §3b before any public or commercial claims. Not legal advice. |
 
 ### CLIP: what ships by default, and what you must decide yourself
 
@@ -233,6 +239,12 @@ legal clearance, and it does not transfer to you.** When you deploy, you run the
 exposure. **Take your own legal advice before any commercial deployment**, in particular if you offer auto-labelling to customers, sell
 a service around it, or use it on security, screening or other surveillance-adjacent data. The reasoning and the exact text read are in
 [`docs/LICENSE_AUDIT.md`](../docs/LICENSE_AUDIT.md) ("Owner decision: CLIP stays enabled").
+
+**Open legal and product questions (not resolved by the 2026-10-17 risk acceptance; see [`docs/guides/legal-review-checklist.md`](../docs/guides/legal-review-checklist.md) §3a):**
+
+- **Deployed-use and surveillance scope:** whether running Athena's auto-label worker on customer images constitutes "deployed use" under OpenAI's model-card statement, and whether security-scanner or warehouse inspection workflows touch its surveillance exclusion.
+- **Hosted or paid offerings:** legal clearance for offering CLIP-backed auto-labelling as a hosted or paid feature has **not** been obtained and remains open.
+- **In-console notice:** unlike ready-made training downloads (which enforce an administrator licence tick), the auto-label UI does **not** yet display an in-console CLIP intended-use/licence notice (proposals appear as **Needs review** only).
 
 The caveat in one line: the Hugging Face repo states no licence for the weights, the model card calls any deployed use out of scope,
 and the training data is undisclosed.

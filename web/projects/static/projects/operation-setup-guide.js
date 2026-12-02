@@ -77,6 +77,7 @@
 
   let draft = null;          // the draft the drafts editor has shown (null = none yet)
   let stepId = null;         // current step
+  let resumeSectionId = null; // optional review/teaching section to focus on resume (T36)
   let autoSelected = false;  // one reload-resume attempt per page load
   let resuming = false;      // the guide itself re-opened the saved draft (reload resume)
 
@@ -176,7 +177,13 @@
     try {
       // Only record a resumable point once a draft is actually in play; the blank
       // start state must never overwrite where a reload should return to.
-      if (stepId && draft) sessionStorage.setItem(RESUME_KEY, JSON.stringify({ step: stepId, draftId: draft.id }));
+      if (stepId && draft) {
+        sessionStorage.setItem(RESUME_KEY, JSON.stringify({
+          step: stepId,
+          draftId: draft.id,
+          sectionId: resumeSectionId
+        }));
+      }
     } catch (_) { /* a blocked sessionStorage must not break the guide */ }
   }
 
@@ -224,8 +231,13 @@
       // saved step (or the first gap if that step no longer exists).
       resuming = false;
       const saved = readResume();
+      resumeSectionId = saved?.sectionId || null;
       const firstUndone = STEPS.find(s => !s.done(draft)) || STEPS[STEPS.length - 1];
       go((STEPS.find(s => s.id === saved?.step) || firstUndone).id);
+      if (resumeSectionId && draft?.operation_id) {
+        const target = document.getElementById(resumeSectionId);
+        if (target) setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+      }
       return;
     }
     // A first save or a deliberate switch from the list: stay on the current step
@@ -238,6 +250,13 @@
     // without moving the person off their step.
     draft = event.detail;
     render();
+  });
+  document.addEventListener("athena:guide-section-focus", event => {
+    const detail = event.detail || {};
+    if (draft && (!detail.draftId || detail.draftId === draft.id)) {
+      resumeSectionId = detail.sectionId || null;
+      remember();
+    }
   });
   document.addEventListener("athena:draft-list", () => {
     if (draft || autoSelected) return;

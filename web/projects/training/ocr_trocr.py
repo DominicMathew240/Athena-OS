@@ -81,26 +81,29 @@ GENERAL_TERMS = tv.GENERAL_TERMS
 
 LICENSE_NOTE = (
     "Code: the model code used here is Hugging Face transformers (Apache-2.0) and Athena's own training loop "
-    "(this repository). Weights: the base model is microsoft/trocr-small-handwritten, whose model card "
-    "(huggingface.co/microsoft/trocr-small-handwritten) declares `license: mit`; the fine-tuned model you get is "
-    "derived from it and from your own pictures. It is fetched only when downloads are switched on "
-    "(ATHENA_TRAINING_ALLOW_DOWNLOAD=1 or the console's Ready-made model downloads switch), at the pinned revision "
-    f"{REVISION} with every file checked against a pinned SHA-256, and cached in your Athena data folder. The MIT "
-    "declaration is the model repository's own licence statement, quoted as the publisher wrote it; this is an "
-    "engineering note, not legal advice and not a clearance for commercial use. Models you train also derive from "
-    "your own pictures; check you have the right to use those pictures. " + LAWYER
+    "(this repository). Weights: the base model is microsoft/trocr-small-handwritten "
+    "(huggingface.co/microsoft/trocr-small-handwritten); its licence is not verified (no LICENSE file or "
+    "verifiable licence text was found in the Hugging Face repository on re-check 2026-11-19 — see "
+    "docs/LICENSE_AUDIT.md §5 and docs/guides/legal-review-checklist.md §3b), so the weights are not cleared "
+    "for commercial or redistributed use. The "
+    "fine-tuned model you get is derived from those weights and from your own pictures. It is fetched only when "
+    "downloads are switched on (ATHENA_TRAINING_ALLOW_DOWNLOAD=1 or the console's Ready-made model downloads "
+    f"switch), at the pinned revision {REVISION} with every file checked against a pinned SHA-256, and cached "
+    "in your Athena data folder. This is an engineering note, not legal advice and not a clearance for "
+    "commercial use. Models you train also derive from your own pictures; check you have the right to use "
+    "those pictures. " + LAWYER
 )
 START_TEXT = {
     "title": "Start from a ready-made handwriting reader (TrOCR)",
     "summary": (
-        "The computer starts with Microsoft's published handwriting reader (TrOCR small, MIT licence on its model "
-        "card) and learns your handwriting on top. It is the only way this tool starts: reading handwriting from "
-        "nothing needs far more pictures than a few dozen."
+        "The computer starts with Microsoft's published handwriting reader (TrOCR small; weights licence not "
+        "verified — see the licence note below) and learns your handwriting on top. It is the only way this "
+        "tool starts: reading handwriting from nothing needs far more pictures than a few dozen."
     ),
     "licence_plain": (
-        f"{GENERAL_TERMS} The publisher of this model says it is under the MIT licence; that is the licence of the "
-        "model file, not a statement about the handwriting it was taught from. Nobody has confirmed whether those "
-        f"terms reach a model taught from them. {LAWYER}"
+        f"{GENERAL_TERMS} The licence for these TrOCR model weights is not verified (no licence text was found "
+        "in the model repository on re-check, and the handwriting dataset terms are unverified), so the weights "
+        f"are not cleared. {LAWYER}"
     ),
 }
 CONSTRAINTS = (
@@ -346,7 +349,7 @@ def ensure_base_model() -> dict[str, Any]:
         "sha256": weights["sha256"],
         "bytes": weights["bytes"],
         "files": {name: expected["sha256"] for name, expected in BASE_FILES.items()},
-        "licence_declared": "mit (model card)",
+        "licence_declared": "none found (unverified on re-check 2026-11-19; weights not cleared - see license_note)",
         "from": source,
     }
 
@@ -361,7 +364,8 @@ class OcrTrOCRBackend(TrainingBackend):
     name = "ocr-trocr"
     description = (
         "Handwriting reader (TrOCR small, fine-tuned on your corrected transcripts). Always starts from "
-        "Microsoft's published handwriting reader (MIT licence on its model card); scored by character error rate."
+        "Microsoft's published handwriting reader (weights licence not verified — not cleared; see licence note); "
+        "scored by character error rate."
     )
     license_note = LICENSE_NOTE
     constraints = CONSTRAINTS

@@ -242,6 +242,18 @@ def test_audio_noise_adapter_conforms_and_runs_end_to_end(tmp_path) -> None:
 _ULTRALYTICS_AVAILABLE = importlib.util.find_spec("ultralytics") is not None
 
 
+def test_yolo_adapter_documents_and_raises_agpl_warning_when_ultralytics_missing(monkeypatch) -> None:
+    import examples.adapters.yolo_adapter as yolo_module
+    from examples.adapters.yolo_adapter import YOLOAdapter
+
+    assert YOLOAdapter.__doc__ is not None
+    assert "AGPL-3.0" in YOLOAdapter.__doc__
+    assert "docs/LICENSE_AUDIT.md" in YOLOAdapter.__doc__
+    monkeypatch.setattr(yolo_module, "YOLO", None)
+    with pytest.raises(ImportError, match=r"AGPL-3\.0.*LICENSE_AUDIT\.md"):
+        YOLOAdapter("yolov8n.yaml")
+
+
 @pytest.mark.skipif(
     not _ULTRALYTICS_AVAILABLE,
     reason="ultralytics is an optional example dependency, not installed by default",

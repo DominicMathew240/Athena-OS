@@ -35,7 +35,9 @@ evaluation report" answer for shapes they do not understand).
 Its dataset layout comes from the runner's ready-made `build_generic_dataset` helper: the frozen
 entry files under `images/<split>/` plus one `transcripts.json` (`[{split, asset_id, filename,
 sha256, text, path}]`); any backend that trains on files-plus-annotations can reuse it. It
-fine-tunes Microsoft's `trocr-small-handwritten` (MIT on the model card; download-gated by the same
+fine-tunes Microsoft's `trocr-small-handwritten` (licence not verified on 2026-11-19 re-check — base
+weights not cleared for commercial use, see `../../docs/LICENSE_AUDIT.md` §5 and
+`../../docs/guides/legal-review-checklist.md` §3b; download-gated by the same
 administrator switch as every ready-made model, cached under `models/pretrained/trocr/`), evaluates
 with the character error rate (CER) and word accuracy on the held-out test split, and saves a single
 `model.pt` artifact (state dict + configs + processor settings; no pickle of live objects). Its
