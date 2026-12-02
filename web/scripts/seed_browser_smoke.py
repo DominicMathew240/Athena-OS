@@ -47,7 +47,7 @@ call_command("migrate", verbosity=0)
 from projects import training  # noqa: E402
 from projects.datasets import service as dataset_service, splits  # noqa: E402
 from projects.inference import service as inference  # noqa: E402
-from projects.models import Asset, BoxAnnotation, Project  # noqa: E402
+from projects.models import Asset, BoxAnnotation, Inspection, InspectionImage, Operation, OperationSource, Project, Site  # noqa: E402
 from projects.training import lifecycle, runner  # noqa: E402
 from projects.training.base import Availability, BoxPrediction, TrainingBackend, TrainResult  # noqa: E402
 
@@ -84,8 +84,25 @@ training.register_backend(StandInBackend, replace=True)
 User = get_user_model()
 user = User.objects.create_superuser("smoke", password=os.environ["ATHENA_SMOKE_PASSWORD"])
 
+site = Site.objects.create(created_by=user, name="Synthetic site")
+source = OperationSource.objects.create(site=site, name="Synthetic camera", kind="recorded_video")
+Operation.objects.create(created_by=user, site=site, source=source, name="Synthetic entrance")
+inspection = Inspection.objects.create(
+    created_by=user, template="custom", title="Synthetic inspection", status="done", verdict="attention",
+    result={
+        "verdict": "attention", "headline": "Synthetic finding for browser testing",
+        "summary": "This report contains made-up data.",
+        "counts": [{"label": "Example items", "value": 1}],
+        "findings": [{"title": "Synthetic finding", "detail": "Example only", "severity": "medium", "image": 1, "box": [0.1, 0.2, 0.3, 0.4]}],
+    },
+)
+
 project = Project.objects.create(
     name="Smoke test bags (synthetic)", modality="image", task="Spot damaged bags", labels=["damaged", "normal"]
+)
+Project.objects.create(
+    name="Synthetic inspection project with a deliberately long name", modality="image",
+    task="Browser layout testing", labels=["example"],
 )
 for index in range(12):
     width, height = 160, 120
@@ -95,6 +112,13 @@ for index in range(12):
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
     data = buffer.getvalue()
+    if index == 0:
+        image_key = default_storage.save(f"inspections/{inspection.id}/picture.png", io.BytesIO(data))
+        InspectionImage.objects.create(
+            inspection=inspection, position=1, filename="synthetic.png", storage_key=image_key,
+            content_type="image/png", sha256=hashlib.sha256(data).hexdigest(), size_bytes=len(data),
+            width=width, height=height,
+        )
     asset_id = uuid.uuid4()
     key = default_storage.save(f"projects/{project.id}/assets/{asset_id}.png", io.BytesIO(data))
     asset = Asset.objects.create(

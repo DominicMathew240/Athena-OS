@@ -29,6 +29,19 @@ refuses to start without `DJANGO_SECRET_KEY` and `ATHENA_ALLOWED_HOSTS`.
 
 Data lives in `~/.athena-os/` (`projects.sqlite3`, `media/`); set `ATHENA_DATA_HOME` to move it.
 
+### Digital twin preview
+
+The collapsed preview on Operations starts with a generic illustrative scene and no connected telemetry. It can open
+a self-contained GLB or glTF file (up to 50 MB) locally in the browser, rotate it and reset the view. The file is not
+uploaded or saved; choose it again after a reload. External resource files/URLs and compressed decoder extensions are
+not supported. The preview is not a live digital twin: no equipment mapping, camera feed or telemetry source is
+connected. The existing RTSP installer preview is a separate, one-frame camera check, not a telemetry feed.
+
+The viewer is bundled locally from Three.js 0.187.0 (MIT licence in `web/scripts/twin-viewer/THREE-LICENSE.txt`).
+To rebuild after editing its source, run `npm ci --prefix web/scripts/twin-viewer` followed by
+`npm run build --prefix web/scripts/twin-viewer`. The CSP permits `data:` and `blob:` connections for embedded local
+model resources; the loader rejects external resources instead of fetching them.
+
 ### Auto-labelling locally
 
 The web process only queues jobs. To run them, install the model packages and start the worker in a second terminal:
@@ -65,6 +78,7 @@ npm install --prefix web/scripts/.smoke playwright          # once; a developmen
 npx --prefix web/scripts/.smoke playwright install chromium  # add `webkit` for the Safari engine
 bash web/scripts/run_browser_smoke.sh                        # Chromium
 bash web/scripts/run_browser_smoke.sh webkit "iPhone 13"     # Safari engine, phone emulation
+python web/scripts/run_training_frame_browser.py             # real training-frame flow; also needs ffmpeg and ffprobe
 ```
 
 `run_browser_smoke.sh` builds a disposable database in a temporary folder (never your data folder), starts the console
@@ -78,12 +92,23 @@ It does not measure accuracy, test real operators, Firefox, or a screen reader. 
 pull requests that change `web/projects/static/**` or `web/projects/templates/**` (job `browser-smoke` in
 `.github/workflows/web-ci.yml`).
 
+The disposable seed also exercises populated project, Operations, inspection history and report, upload wizard, AI
+settings, Access, Docs, check-screen builder and operator views at 320 and 390 px in both themes. Some other smoke
+steps deliberately stub API answers; the runner labels those steps, so they are not evidence of real inference or
+training. Narrow-screen checks use browser emulation, not physical devices.
+
+The separate training-frame runner creates a synthetic recording and a disposable database, starts a loopback server,
+and verifies extraction, drawing, saving, review, reload and the explicit reviewed-empty path against the real API.
+It uses Chromium, the same `ATHENA_SMOKE_PYTHON` and `PLAYWRIGHT_NODE_MODULES` settings, and requires `ffmpeg` and
+`ffprobe` on PATH. It removes its temporary data and stops the server even on failure. The
+`training-frame-browser` CI job runs this flow on console workflow pushes, pull requests and manual dispatches.
+
 ## Implemented
 
 - Sign-in with lockout after repeated failures. Four access roles (Viewer, Labeler, Trainer, Approver) enforced on the server for every write; a role can be given console-wide or for one project (it replaces the console-wide role on that project), but every signed-in person can still see every project. Administrators (superusers) assign roles on the **Access** screen (`/access`), which also shows a record of every role change; `manage.py athena_roles` does the same from the command line; people in no role group count as Labelers (or Viewers with `ATHENA_UNASSIGNED_ROLE=viewer`) and can never approve. Optional rule: whoever started a teaching run cannot approve its model (`ATHENA_APPROVAL_REQUIRES_SECOND_PERSON=1`). See [../docs/guides/access-roles.md](../docs/guides/access-roles.md).
 - Create, list, filter, search, and delete project metadata for ten modality types; only image projects have a task workspace.
 - A project checklist and short plain-language explanations on each panel (what a project, label, or suggestion is), rather than tool jargon.
-- A light, single-family console theme (`docs/design/DESIGN.md`; dark theme not built). A project opens on its **Overview**: one recommended next step (the first checklist step still to do, with the role it needs) and four counts (pictures, pictures to review, snapshots saved, approved models), above the checklist. It shows one part at a time (Labels, Pictures, Make a training set, Teach the computer, Check screens), with Back / Next / Overview buttons; the picture-marking window fits a 1366×768 screen and keeps Done in view; results of an action appear in a message at the bottom of the window.
+- Light and dark console themes (`docs/design/DESIGN.md`). A project opens on its **Overview**: one recommended next step (the first checklist step still to do, with the role it needs) and four counts (pictures, pictures to review, snapshots saved, approved models), above the checklist. It shows one part at a time (Labels, Pictures, Make a training set, Teach the computer, Check screens), with Back / Next / Overview buttons; the picture-marking window fits a 1366×768 screen and keeps Done in view; results of an action appear in a message at the bottom of the window.
 - Label editor: add, rename, reorder, and remove a project's labels without code. Renaming a label also renames it on boxes already drawn.
 - Import, preview, and delete JPEG/PNG/WebP images (validated, capped at 20 MB / 25 MP per image and 100 MB per batch, SHA-256 recorded).
 - Manual bounding boxes: pointer or keyboard creation, class reassignment, move/resize, delete, 50–400% zoom, pan, undo/redo of the last 100 changes while the dialog is open.

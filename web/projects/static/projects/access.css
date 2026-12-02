@@ -9,7 +9,7 @@
 .role-key dt { font-weight: 750; font-size: 15px; }
 .role-key dd { margin: 0; color: var(--fg-2); font-size: 15px; }
 .access-find { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 18px; margin: 0 0 12px; }
-.access-find label { display: grid; gap: 5px; font-size: 15px; font-weight: 700; min-width: min(100%, 260px); }
+.access-find label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; font-size: 15px; font-weight: 700; min-width: min(100%, 260px); max-width: 100%; }
 .access-find input, .access-find select, .person select, .project-add select {
   min-height: 40px; padding: 7px 10px; border: 1px solid var(--field-line); border-radius: var(--r-field); background: var(--field); color: var(--fg);
   font-size: var(--field-size); font-weight: 400; max-width: 100%;

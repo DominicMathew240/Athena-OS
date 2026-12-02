@@ -369,7 +369,7 @@
 .mark-list button:hover { color: var(--c-bad); background: var(--c-bad-soft); }
 .ov--mark { border-style: dashed; border-color: #7dd3fc; background: rgb(56 189 248 / .06); }
 .ov--mark .ov-tag { background: #04121c; color: #7dd3fc; border: 1px solid #7dd3fc; }
-.thumb { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--r-md); background: var(--c-stage); box-shadow: inset 0 0 0 1px var(--c-line); animation: a-rise .3s var(--ease) both; }
+.thumb { position: relative; margin: 0; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--r-md); background: var(--c-stage); box-shadow: inset 0 0 0 1px var(--c-line); animation: a-rise .3s var(--ease) both; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .thumb-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgb(8 12 18 / .72); color: #fff; cursor: pointer; }
 .thumb-x:hover { background: rgb(8 12 18 / .92); }

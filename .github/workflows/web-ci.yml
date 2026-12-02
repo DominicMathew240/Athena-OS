@@ -129,6 +129,33 @@ jobs:
           ATHENA_SMOKE_PYTHON: python
         run: bash web/scripts/run_browser_smoke.sh chromium
 
+  training-frame-browser:
+    name: Database-backed training-frame browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: web/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install console and browser dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends --yes ffmpeg
+          python -m pip install -r web/requirements.txt numpy
+          npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run training-frame browser flow
+        env:
+          PLAYWRIGHT_NODE_MODULES: ${{ runner.temp }}/pw/node_modules
+          ATHENA_SMOKE_PYTHON: python
+        run: python web/scripts/run_training_frame_browser.py
+
   image:
     name: Container image builds
     runs-on: ubuntu-latest

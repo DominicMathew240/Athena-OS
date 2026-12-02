@@ -1,0 +1,8 @@
+{
+  "name": "athena-twin-viewer-build",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {"build": "esbuild viewer.js --bundle --minify --format=iife --legal-comments=inline --outfile=../../projects/static/projects/twin-viewer.bundle.js"},
+  "dependencies": {"three": "0.187.0"},
+  "devDependencies": {"esbuild": "0.25.12"}
+}

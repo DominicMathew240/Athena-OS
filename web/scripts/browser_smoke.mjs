@@ -315,6 +315,57 @@ await step("sign in", async () => {
   expect(!page.url().includes("/login"), "signed in", "still on the sign-in page after signing in");
 });
 
+await step("digital twin local model", async () => {
+  await go(`${BASE}/operations`);
+  const preview = page.locator('[data-testid="twin-preview"]');
+  await preview.locator('summary').click();
+  expect(await preview.getByText('No data source connected', { exact: true }).isVisible(), 'source remains disconnected');
+  const canvas = preview.locator('#twin-model-canvas');
+  const placeholder = await canvas.evaluate(el => el.toDataURL());
+  const positions = Buffer.alloc(36);
+  [0,0,0, 1,0,0, 0,1,0].forEach((value, i) => positions.writeFloatLE(value, i * 4));
+  const gltf = { asset: {version:'2.0'}, scene:0, scenes:[{nodes:[0]}], nodes:[{mesh:0}], meshes:[{primitives:[{attributes:{POSITION:0}}]}], buffers:[{byteLength:36,uri:`data:application/octet-stream;base64,${positions.toString('base64')}`}], bufferViews:[{buffer:0,byteLength:36}], accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[0,0,0],max:[1,1,0]}] };
+  await preview.locator('#twin-file').setInputFiles({name:'triangle.gltf',mimeType:'model/gltf+json',buffer:Buffer.from(JSON.stringify(gltf))});
+  await preview.getByText('Loaded local model: triangle.gltf', { exact: true }).waitFor({timeout:15000});
+  expect(await canvas.isVisible() && await canvas.evaluate(el => el.toDataURL()) !== placeholder, 'local glTF model renders');
+  const initial = await canvas.evaluate(el => el.toDataURL());
+  await preview.getByRole('button', { name: 'Rotate view right' }).click();
+  expect(await canvas.evaluate(el => el.toDataURL()) !== initial, 'local model rotates');
+  await preview.getByRole('button', { name: 'Reset view' }).focus();
+  await page.keyboard.press('Enter');
+  expect(await canvas.evaluate(el => el.toDataURL()) === initial, 'keyboard reset restores local model');
+  const glbDoc = structuredClone(gltf);
+  delete glbDoc.buffers[0].uri;
+  const json = Buffer.from(JSON.stringify(glbDoc));
+  const padded = Buffer.alloc(Math.ceil(json.length / 4) * 4, 0x20); json.copy(padded);
+  const glb = Buffer.alloc(12 + 8 + padded.length + 8 + positions.length);
+  glb.writeUInt32LE(0x46546c67, 0); glb.writeUInt32LE(2, 4); glb.writeUInt32LE(glb.length, 8);
+  glb.writeUInt32LE(padded.length, 12); glb.writeUInt32LE(0x4e4f534a, 16); padded.copy(glb, 20);
+  const binOffset = 20 + padded.length;
+  glb.writeUInt32LE(positions.length, binOffset); glb.writeUInt32LE(0x004e4942, binOffset + 4); positions.copy(glb, binOffset + 8);
+  await preview.locator('#twin-file').setInputFiles({name:'triangle.glb',mimeType:'model/gltf-binary',buffer:glb});
+  await preview.getByText('Loaded local model: triangle.glb', { exact: true }).waitFor({timeout:15000});
+  expect(await canvas.evaluate(el => el.toDataURL()) !== placeholder, 'local GLB model renders');
+  const external = structuredClone(gltf); external.buffers[0].uri = 'https://example.invalid/secret.bin';
+  let externalRequests = 0;
+  const onRequest = request => { if (request.url().includes('example.invalid')) externalRequests++; };
+  page.on('request', onRequest);
+  await preview.locator('#twin-file').setInputFiles({name:'external.gltf',mimeType:'model/gltf+json',buffer:Buffer.from(JSON.stringify(external))});
+  await preview.getByText(/Could not load/).waitFor({timeout:15000});
+  expect(externalRequests === 0, 'external model resource rejected without a network request');
+  page.off('request', onRequest);
+  await preview.locator('#twin-file').setInputFiles({name:'invalid.glb',mimeType:'model/gltf-binary',buffer:Buffer.from('not a model')});
+  await preview.getByText(/Could not load/).waitFor({timeout:15000});
+  expect(await preview.getByText('No data source connected', { exact: true }).isVisible(), 'invalid model does not imply a live source');
+  for (const theme of ['light', 'dark']) for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${theme} ${width}px has no overflow`);
+    if (process.env.ATHENA_SMOKE_SHOT_DIR) await preview.screenshot({ path: path.join(process.env.ATHENA_SMOKE_SHOT_DIR, `twin-model-${theme}-${width}.png`) });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+});
+
 await step("console starts (fresh load)", async () => {
   await go(`${BASE}/detectors`);
   // A dead console shows the server's HTML with the project count never marked ready (data-ready stays "false").
@@ -422,6 +473,153 @@ await step("seeded project: every panel", async () => {
     await openPart(part);
     await audit(`seeded project page, part ${part}`);
     await fieldSizesAtWidths(`seeded project page, part ${part}`);
+  }
+});
+
+await step("populated project and dialogs: narrow screens in both themes", async () => {
+  const original = page.viewportSize();
+  try {
+    for (const theme of ["light", "dark"]) {
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.evaluate((value) => localStorage.setItem("athena-theme", value), theme);
+        await go(`${BASE}/detectors#project=${opts.projectId}`);
+        await page.reload(); // Same-URL navigation can otherwise leave the prior document and theme in place.
+        await page.waitForFunction(() => document.getElementById("workspace-title")?.textContent.includes("Smoke test bags"));
+        expect(await page.evaluate((value) => document.documentElement.dataset.theme === value, theme), `${theme} theme applied at ${width}px`);
+        const menu = page.locator("#sb-menu");
+        await menu.click();
+        expect(await menu.getAttribute("aria-expanded") === "true", `navigation opens at ${width}px (${theme})`);
+        await menu.click();
+        expect(await menu.getAttribute("aria-expanded") === "false", `navigation closes at ${width}px (${theme})`);
+        for (const part of ["checklist-panel", "labels-panel", "image-assets-panel", "dataset-panel", "train-panel", "apps-panel"]) {
+          if (!(await page.locator(`#jump-nav a[data-panel="${part}"]:not([hidden])`).count())) continue;
+          await openPart(part);
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+          expect(overflow <= 1, `${part} fits at ${width}px (${theme})`, `${part} overflows by ${overflow}px at ${width}px (${theme})`);
+        }
+        await openPart("image-assets-panel");
+        await page.locator(".asset-annotate").first().click();
+        await page.waitForSelector("#annotation-dialog[open]");
+        const dialog = await page.locator("#annotation-dialog").evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, width: innerWidth, scroll: el.scrollWidth - el.clientWidth };
+        });
+        expect(dialog.left >= -1 && dialog.right <= width + 1 && dialog.scroll <= 1,
+          `annotation dialog fits at ${width}px (${theme})`, `annotation dialog overflows at ${width}px (${theme}): ${JSON.stringify(dialog)}`);
+        await page.keyboard.press("Escape");
+        await page.waitForSelector("#annotation-dialog[open]", { state: "hidden" });
+        await page.locator(".asset-remove").first().click();
+        await page.waitForSelector("dialog.confirm-dialog[open]");
+        const confirmOverflow = await page.locator("dialog.confirm-dialog[open]").evaluate(el => el.scrollWidth - el.clientWidth);
+        expect(confirmOverflow <= 1, `confirmation fits at ${width}px (${theme})`, `confirmation overflows by ${confirmOverflow}px at ${width}px (${theme})`);
+        await page.locator("dialog.confirm-dialog[open] button").first().click();
+        await page.waitForSelector("dialog.confirm-dialog[open]", { state: "hidden" });
+      }
+    }
+  } finally {
+    await page.evaluate(() => localStorage.setItem("athena-theme", "light"));
+    if (original) await page.setViewportSize(original);
+    await go(`${BASE}/detectors#project=${opts.projectId}`);
+    await page.waitForFunction(() => document.getElementById("workspace-title")?.textContent.includes("Smoke test bags"));
+  }
+});
+
+await step("populated operations and inspection history at narrow widths", async () => {
+  const original = page.viewportSize();
+  try {
+    for (const theme of ["light", "dark"]) {
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.evaluate(value => localStorage.setItem("athena-theme", value), theme);
+        for (const [route, selector, text] of [
+          ["/operations", "#operation-list", "Synthetic entrance"],
+          ["/inspections", "#history-list", "Synthetic inspection"]
+        ]) {
+          await go(`${BASE}${route}`);
+          await page.reload();
+          await page.waitForFunction(([sel, name]) => document.querySelector(sel)?.textContent.includes(name), [selector, text]);
+          expect(await page.evaluate(value => document.documentElement.dataset.theme === value, theme), `${route} uses ${theme} at ${width}px`);
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+          expect(overflow <= 1, `${route} populated content fits at ${width}px (${theme})`, `${route} overflows by ${overflow}px at ${width}px (${theme})`);
+        }
+      }
+    }
+  } finally {
+    await page.evaluate(() => localStorage.setItem("athena-theme", "light"));
+    if (original) await page.setViewportSize(original);
+    await go(`${BASE}/detectors#project=${opts.projectId}`);
+  }
+});
+
+await step("populated remaining console screens at narrow widths", async () => {
+  const original = page.viewportSize();
+  const checkLayout = async (label, theme, width) => {
+    expect(await page.evaluate(value => document.documentElement.dataset.theme === value, theme), `${label}: ${theme} theme at ${width}px`);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(overflow <= 1, `${label}: fits at ${width}px (${theme})`, `${label}: overflows by ${overflow}px at ${width}px (${theme})`);
+  };
+  try {
+    for (const theme of ["light", "dark"]) {
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.evaluate(value => localStorage.setItem("athena-theme", value), theme);
+
+        await go(`${BASE}/`);
+        await reloadPage();
+        await page.locator("#recent").getByText("Synthetic inspection", { exact: true }).waitFor();
+        expect((await page.locator("#stat-week").textContent()).trim() !== "–", "home statistics loaded");
+        await checkLayout("home with recent report", theme, width);
+        const reportPath = await page.locator("#recent a.insp-row").filter({ hasText: "Synthetic inspection" }).getAttribute("href");
+
+        await go(`${BASE}${reportPath}`);
+        await page.getByTestId("report-finding-1").waitFor();
+        expect(await page.getByTestId("report-main-image").evaluate(img => img.complete && img.naturalWidth > 0), "report picture loaded");
+        expect(await page.getByTestId("report-overlay-box-1").count() === 1, "report finding is marked on the picture");
+        await checkLayout("inspection report with finding", theme, width);
+
+        const image = await context.request.get(`${BASE}${reportPath.replace('/inspections/', '/api/inspections/')}/images/1`);
+        if (!image.ok()) throw new Error(`synthetic picture request failed: ${image.status()}`);
+        await go(`${BASE}/inspect/new?template=custom`);
+        await page.locator("#instructions").fill("Check the synthetic picture");
+        await page.locator("#file-input").setInputFiles({ name: "synthetic.png", mimeType: "image/png", buffer: await image.body() });
+        await page.getByTestId("inspection-thumbnail-1").waitFor();
+        const thumbnail = await page.getByTestId("inspection-thumbnail-1").boundingBox();
+        expect(thumbnail && thumbnail.width >= 40 && thumbnail.height >= 30, "inspection thumbnail has usable dimensions", `inspection thumbnail is too small: ${JSON.stringify(thumbnail)}`);
+        expect(await page.getByTestId("remove-picture-1").isVisible(), "thumbnail removal control is visible");
+        await page.locator("#mark-img").waitFor({ state: "visible" });
+        await checkLayout("new inspection with picture", theme, width);
+
+        await go(`${BASE}/settings/ai`);
+        await page.getByTestId("ai-choice-own").click();
+        await page.locator("#base-url").fill("http://127.0.0.1:9000/v1");
+        await page.locator("#model-name").fill("synthetic-model");
+        expect(await page.locator("#own-form").isVisible(), "own AI configuration form is visible");
+        await checkLayout("filled AI settings without saving", theme, width);
+
+        await go(`${BASE}/access`);
+        await page.locator("#people").getByText("smoke", { exact: true }).first().waitFor();
+        await page.waitForFunction(() => [...document.querySelectorAll("#record-project option")].some(option => option.textContent.includes("Synthetic inspection project with a deliberately long name")));
+        await checkLayout("access with a user", theme, width);
+
+        await go(`${BASE}/docs`);
+        await page.locator("#wiki-search").fill("inspection");
+        expect((await page.locator("#wiki-sections, #wiki-body").count()) > 0, "documentation is rendered");
+        await checkLayout("filtered documentation", theme, width);
+
+        await go(`${BASE}/projects/${opts.projectId}/check-screen/setup`);
+        await page.waitForFunction(() => document.querySelectorAll("#cs-form select option, #cs-form input").length > 3);
+        await checkLayout("populated check-screen builder", theme, width);
+
+        await go(`${BASE}/check/${opts.slug}`);
+        await page.getByText("Smoke check screen", { exact: true }).first().waitFor();
+        await checkLayout("seeded operator check screen", theme, width);
+      }
+    }
+  } finally {
+    await page.evaluate(() => localStorage.setItem("athena-theme", "light"));
+    if (original) await page.setViewportSize(original);
+    await go(`${BASE}/detectors#project=${opts.projectId}`);
   }
 });
 

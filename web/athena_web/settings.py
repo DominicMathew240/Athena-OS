@@ -43,7 +43,7 @@ def _list(name: str, default: list[str] | None = None) -> list[str]:
 # packaging; it never hides or replaces the released version. Read it via
 # ``athena_web.version.current()`` (see athena_web/version.py) — plain module functions are
 # not visible through ``django.conf.settings``.
-RELEASE_VERSION = "1.11.3"
+RELEASE_VERSION = "1.12.0"
 
 
 DEBUG = _flag("DJANGO_DEBUG", False)
@@ -246,7 +246,8 @@ SECURE_CSP = {
     "style-src": [CSP.SELF],
     "img-src": [CSP.SELF, "data:", "blob:"],
     "media-src": [CSP.SELF, "blob:"],
-    "connect-src": [CSP.SELF],
+    # GLB/glTF preview loads embedded buffers and textures locally; no new network origins.
+    "connect-src": [CSP.SELF, "data:", "blob:"],
     "font-src": [CSP.SELF],
     "form-action": [CSP.SELF],
     "base-uri": [CSP.NONE],

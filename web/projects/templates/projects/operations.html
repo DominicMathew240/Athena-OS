@@ -323,7 +323,7 @@
   <p id="training-frame-error" class="a-error" role="alert"></p>
   <div class="training-frame-controls">
     <label for="training-frame-example">Source example</label>
-    <select id="training-frame-example" disabled><option value="">Choose a source example</option></select>
+    <select class="a-select" id="training-frame-example" disabled><option value="">Choose a source example</option></select>
     <button class="a-btn" type="button" id="training-frame-extract" disabled>Extract or load frame</button>
   </div>
   <div class="training-frame-editor">
@@ -333,7 +333,7 @@
     </div>
     <p class="a-help">Choose a class label, then drag on the image to draw each box. Coordinates are saved as fractions of the original frame.</p>
     <label for="training-frame-label">Class label</label>
-    <input id="training-frame-label" type="text" maxlength="100" autocomplete="off" value="person">
+    <input class="a-input" id="training-frame-label" type="text" maxlength="100" autocomplete="off" value="person">
     <ul id="training-frame-boxes" class="training-frame-boxes" aria-label="Boxes on this frame"></ul>
     <div class="training-frame-actions">
       <button class="a-btn" type="button" id="training-frame-save" disabled>Save boxes</button>
@@ -364,5 +364,19 @@
   <p id="view-health-status" class="a-help" role="status" aria-live="polite">Loading view health…</p>
   <div id="view-health-sources"></div>
 </section>
+<details class="op-details twin-preview" data-testid="twin-preview">
+  <summary>Digital twin preview</summary>
+  <div class="twin-preview__content">
+    <p class="a-help">Illustrative placeholder, not live. The initial 3D sketch is not a model of your facility.</p>
+    <p><strong>No data source connected</strong></p>
+    <p class="a-help">No camera, sensor readings, or equipment status is connected. Choose a self-contained GLB or glTF file up to 50 MB to view it locally; files are not uploaded or saved. External model resources and compressed extensions are not supported.</p>
+    <label class="a-label" for="twin-file">Choose a local GLB or self-contained glTF model</label>
+    <input class="a-input" type="file" id="twin-file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json">
+    <p id="twin-model-status" class="a-help" role="status" aria-live="polite">Showing illustrative placeholder.</p>
+    <canvas id="twin-model-canvas" width="720" height="360" role="img" aria-label="3D model preview; no live data connected"></canvas>
+    <p class="twin-preview__controls"><button class="a-btn" type="button" id="twin-left">Rotate view left</button> <button class="a-btn" type="button" id="twin-right">Rotate view right</button> <button class="a-btn" type="button" id="twin-reset">Reset view</button></p>
+    <p id="twin-status" class="a-help" role="status" aria-live="polite"></p>
+  </div>
+</details>
 {% endblock %}
-{% block scripts %}<script src="{% static 'projects/replay-surface.js' %}"></script><script src="{% static 'projects/operation-bays-util.js' %}"></script><script src="{% static 'projects/operation-line.js' %}"></script><script src="{% static 'projects/operation-bays.js' %}"></script><script src="{% static 'projects/operation-drafts.js' %}"></script><script src="{% static 'projects/operation-diagnosis.js' %}"></script><script src="{% static 'projects/operation-versions.js' %}"></script><script src="{% static 'projects/operation-review-queue.js' %}"></script><script src="{% static 'projects/operation-training-frames.js' %}"></script><script src="{% static 'projects/operation-teaching.js' %}"></script><script src="{% static 'projects/live-rtsp.js' %}"></script><script src="{% static 'projects/operation-setup-guide.js' %}"></script><script src="{% static 'projects/operation-preflight.js' %}"></script><script src="{% static 'projects/view-health.js' %}"></script>{% endblock %}
+{% block scripts %}<script src="{% static 'projects/replay-surface.js' %}"></script><script src="{% static 'projects/operation-bays-util.js' %}"></script><script src="{% static 'projects/operation-line.js' %}"></script><script src="{% static 'projects/operation-bays.js' %}"></script><script src="{% static 'projects/operation-drafts.js' %}"></script><script src="{% static 'projects/operation-diagnosis.js' %}"></script><script src="{% static 'projects/operation-versions.js' %}"></script><script src="{% static 'projects/operation-review-queue.js' %}"></script><script src="{% static 'projects/operation-training-frames.js' %}"></script><script src="{% static 'projects/operation-teaching.js' %}"></script><script src="{% static 'projects/live-rtsp.js' %}"></script><script src="{% static 'projects/operation-setup-guide.js' %}"></script><script src="{% static 'projects/operation-preflight.js' %}"></script><script src="{% static 'projects/view-health.js' %}"></script><script src="{% static 'projects/twin-viewer.bundle.js' %}" defer></script>{% endblock %}

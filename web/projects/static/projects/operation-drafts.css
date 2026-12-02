@@ -43,6 +43,9 @@
 .op-details summary { padding: .65rem .9rem; cursor: pointer; font-weight: 600; }
 .op-details[open] summary { border-bottom: 1px solid var(--c-line-strong); }
 .op-details > .a-help, .op-details > .line-fields, .op-details > p, .op-details > button { margin: .75rem .9rem; }
+.twin-preview__content { padding: .75rem .9rem; min-width: 0; }
+.twin-preview__content canvas { display: block; width: min(100%, 720px); height: auto; border: 1px solid var(--c-line-strong); border-radius: .6rem; background: var(--c-bg); }
+.twin-preview__controls { display: flex; flex-wrap: wrap; gap: .5rem; }
 .pin-field select { width: 100%; }
 .op-creators { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; align-items: start; }
 .op-creator { padding: 1.1rem; margin: 0; }
