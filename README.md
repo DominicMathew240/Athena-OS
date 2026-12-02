@@ -1,6 +1,6 @@
 # Athena OS
 
-**Current release: 1.11.0** — the version is declared once in [`web/athena_web/settings.py`](web/athena_web/settings.py) (`RELEASE_VERSION`) and shown in the console sidebar footer, the public [`GET /api/version`](web/projects/views.py) endpoint, and the `/healthz` probe. A deployment may set `ATHENA_VERSION` only to *add* a packaging suffix (for example `1.11.0+acme`); it can never mask the released version.
+**Current release: 1.11.1** — the version is declared once in [`web/athena_web/settings.py`](web/athena_web/settings.py) (`RELEASE_VERSION`) and shown in the console sidebar footer, the public [`GET /api/version`](web/projects/views.py) endpoint, and the `/healthz` probe. A deployment may set `ATHENA_VERSION` only to *add* a packaging suffix (for example `1.11.1+acme`); it can never mask the released version.
 
 Athena OS is an open-source (Apache-2.0) toolkit for industrial visual inspection and reviewed
 model training. The console home starts with **photo inspections** (ask in plain language or a
@@ -85,7 +85,7 @@ immutable, versioned component chain — source view, geometry, recipe, policy, 
 approved-model binding — that can be assembled into an append-only **release bundle** (a release
 candidate; full publication/runtime of live counting is not complete).
 
-**What is in 1.7.0–1.11.0 (tree + tests):**
+**What is in 1.7.0–1.11.1 (tree + tests):**
 
 | Slice | What it does | Honest limit |
 |---|---|---|
@@ -134,15 +134,16 @@ The console follows **semantic versioning** starting at `1.0.0`. The version liv
 place (`RELEASE_VERSION` in [`web/athena_web/settings.py`](web/athena_web/settings.py)) and is read
 through [`athena_web/version.py`](web/athena_web/version.py):
 
-- `GET /api/version` → `{"name": "athena-console", "version": "1.11.0"}` (public; a bug report
+- `GET /api/version` → `{"name": "athena-console", "version": "1.11.1"}` (public; a bug report
   should not need an account)
 - `GET /healthz` → the version alongside the database/media readiness checks
-- the console sidebar footer → `Athena OS 1.11.0` on every page
+- the console sidebar footer → `Athena OS 1.11.1` on every page
 
 Recent console tags on `main` (feature commits):
 
 | Version | Headline |
 |---|---|
+| **1.11.1** | CI: provision ffmpeg and the pinned CPU detector worker stack for the console integration suite |
 | **1.11.0** | T37 source-bound reviewer frames, session-split dataset materialization and CPU Faster R-CNN candidate training |
 | **1.10.3** | README Preview: 1440 desktop web captures (sidebar shell), not phone/evidence crops |
 | **1.10.2** | README preview uses current Athena OS shell (not old Data Labelling dogfood shots) |
@@ -177,7 +178,7 @@ contracts stabilise.
   Synthetic-verified; no real-operator usability session. See [`docs/guides/model-quality.md`](docs/guides/model-quality.md).
 - **Seven teaching recipes (synthetic-verified)**: vision, audio, handwriting OCR, tabular, text, signal, and
   document-fields — all registered `available: true` via `projects.tasks` / `GET /api/recipes`.
-- **Operations track through 1.11.0**: private sites/sources, recorded-video drafts, release-bundle chain,
+- **Operations track through 1.11.1**: private sites/sources, recorded-video drafts, release-bundle chain,
   durable workers (T19), event ledger (T23), parking/replay diagnosis (T32), event-linked learning examples and
   verified negatives (T33), review queues (T34), session-aware splits (T35), guided teaching (T36),
   source-bound frame review and synthetic-fixture detector training (T37), and live RTSP installer preview (T10).
