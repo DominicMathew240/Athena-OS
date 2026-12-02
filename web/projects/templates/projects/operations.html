@@ -1,6 +1,6 @@
 {% extends "projects/app_base.html" %}{% load static %}
 {% block title %}People counting drafts{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'projects/operation-drafts.css' %}">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'projects/operation-drafts.css' %}"><link rel="stylesheet" href="{% static 'projects/operation-training-frames.css' %}">{% endblock %}
 {% block content %}
 <header class="a-pagehead">
   <div><p class="a-eyebrow">Early setup</p><h1 class="a-h1">People counting drafts</h1>
@@ -263,7 +263,7 @@
     <button class="a-btn a-btn--primary" type="button" id="live-rtsp-preview" data-needs="label" data-testid="live-rtsp-preview">Connect &amp; preview</button>
     <div id="live-rtsp-preview-wrap" hidden data-testid="live-rtsp-preview-wrap">
       <p id="live-rtsp-stream-info" class="a-help" data-testid="live-rtsp-stream-info"></p>
-      <img id="live-rtsp-frame" alt="Live camera preview frame" data-testid="live-rtsp-frame" style="max-width:100%;height:auto;border:1px solid var(--border, #ccc);">
+      <img id="live-rtsp-frame" alt="Live camera preview frame" data-testid="live-rtsp-frame">
     </div>
   </details>
   <details class="op-details" id="create-operation-details">
@@ -316,6 +316,32 @@
   <div id="review-queue-negative-form" class="rq-negative"></div>
   <div id="review-splits-panel" class="rq-splits" data-testid="review-splits-panel"></div>
 </section>
+<section class="a-card step" id="training-frame-section" aria-labelledby="training-frame-heading" data-testid="training-frame-section" hidden>
+  <h2 class="a-h2" id="training-frame-heading">Review training frames (T37)</h2>
+  <p class="a-help">A timestamp is only a pointer into its source video. Extract the private still, draw boxes around the objects the detector should learn, then verify them. For a true negative, confirm the frame is reviewed empty.</p>
+  <p id="training-frame-status" class="a-help" role="status" aria-live="polite">Choose an operation example to begin.</p>
+  <p id="training-frame-error" class="a-error" role="alert"></p>
+  <div class="training-frame-controls">
+    <label for="training-frame-example">Source example</label>
+    <select id="training-frame-example" disabled><option value="">Choose a source example</option></select>
+    <button class="a-btn" type="button" id="training-frame-extract" disabled>Extract or load frame</button>
+  </div>
+  <div class="training-frame-editor">
+    <div class="training-frame-stage">
+      <img id="training-frame-image" alt="Extracted source video frame for annotation" hidden>
+      <canvas id="training-frame-canvas" aria-label="Draw a detector box by dragging on the frame" hidden></canvas>
+    </div>
+    <p class="a-help">Choose a class label, then drag on the image to draw each box. Coordinates are saved as fractions of the original frame.</p>
+    <label for="training-frame-label">Class label</label>
+    <input id="training-frame-label" type="text" maxlength="100" autocomplete="off" value="person">
+    <ul id="training-frame-boxes" class="training-frame-boxes" aria-label="Boxes on this frame"></ul>
+    <div class="training-frame-actions">
+      <button class="a-btn" type="button" id="training-frame-save" disabled>Save boxes</button>
+      <button class="a-btn" type="button" id="training-frame-verify" disabled>Verify labeled frame</button>
+      <button class="a-btn" type="button" id="training-frame-empty" disabled>Confirm reviewed empty</button>
+    </div>
+  </div>
+</section>
 <section class="a-card step" id="teaching-section" aria-labelledby="teaching-heading" data-testid="teaching-section" hidden>
   <h2 class="a-h2" id="teaching-heading">Guided model teaching (T36)</h2>
   <p class="a-help">Fine-tune from a compatible approved starting model using verified splits only. Every job freezes the exact data manifest, base model, and training settings; your live release stays untouched.</p>
@@ -339,4 +365,4 @@
   <div id="view-health-sources"></div>
 </section>
 {% endblock %}
-{% block scripts %}<script src="{% static 'projects/replay-surface.js' %}"></script><script src="{% static 'projects/operation-bays-util.js' %}"></script><script src="{% static 'projects/operation-line.js' %}"></script><script src="{% static 'projects/operation-bays.js' %}"></script><script src="{% static 'projects/operation-drafts.js' %}"></script><script src="{% static 'projects/operation-diagnosis.js' %}"></script><script src="{% static 'projects/operation-versions.js' %}"></script><script src="{% static 'projects/operation-review-queue.js' %}"></script><script src="{% static 'projects/operation-teaching.js' %}"></script><script src="{% static 'projects/live-rtsp.js' %}"></script><script src="{% static 'projects/operation-setup-guide.js' %}"></script><script src="{% static 'projects/operation-preflight.js' %}"></script><script src="{% static 'projects/view-health.js' %}"></script>{% endblock %}
+{% block scripts %}<script src="{% static 'projects/replay-surface.js' %}"></script><script src="{% static 'projects/operation-bays-util.js' %}"></script><script src="{% static 'projects/operation-line.js' %}"></script><script src="{% static 'projects/operation-bays.js' %}"></script><script src="{% static 'projects/operation-drafts.js' %}"></script><script src="{% static 'projects/operation-diagnosis.js' %}"></script><script src="{% static 'projects/operation-versions.js' %}"></script><script src="{% static 'projects/operation-review-queue.js' %}"></script><script src="{% static 'projects/operation-training-frames.js' %}"></script><script src="{% static 'projects/operation-teaching.js' %}"></script><script src="{% static 'projects/live-rtsp.js' %}"></script><script src="{% static 'projects/operation-setup-guide.js' %}"></script><script src="{% static 'projects/operation-preflight.js' %}"></script><script src="{% static 'projects/view-health.js' %}"></script>{% endblock %}

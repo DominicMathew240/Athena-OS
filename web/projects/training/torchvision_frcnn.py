@@ -853,6 +853,7 @@ class TorchvisionFasterRCNN(TrainingBackend):
         config: dict[str, Any],
         progress_cb: ProgressCallback,
         cancel_cb: CancelCallback,
+        initial_checkpoint: Path | None = None,
     ) -> TrainResult:
         import torch
         from torchvision.transforms.functional import pil_to_tensor
@@ -870,7 +871,19 @@ class TorchvisionFasterRCNN(TrainingBackend):
         torch.manual_seed(cfg["seed"])
         shuffler = random.Random(cfg["seed"])
 
-        model = self.build_model(len(labels) + 1, cfg["pretrained"])
+        initial_model_sha256 = None
+        frozen_bn = cfg["pretrained"] != "none"
+        if initial_checkpoint is None:
+            model = self.build_model(len(labels) + 1, cfg["pretrained"])
+        else:
+            checkpoint = torch.load(initial_checkpoint, map_location="cpu", weights_only=True)
+            if checkpoint.get("format") != ARTIFACT_FORMAT or list(checkpoint.get("labels", [])) != labels:
+                raise ValueError("The selected starting model is not a compatible torchvision detector checkpoint.")
+            frozen_bn = bool(checkpoint.get("frozen_bn", False))
+            model = self.build_structure(len(labels) + 1, frozen_bn)
+            model.load_state_dict(checkpoint["state_dict"])
+            initial_model_sha256 = hashlib.sha256(Path(initial_checkpoint).read_bytes()).hexdigest()
+            provenance = {"source": "verified starting model", "sha256": initial_model_sha256}
         model.train()
         parameters = [p for p in model.parameters() if p.requires_grad]
         optimizer = torch.optim.SGD(parameters, lr=cfg["learning_rate"], momentum=0.9, weight_decay=1e-4)
@@ -928,7 +941,8 @@ class TorchvisionFasterRCNN(TrainingBackend):
                 "format": ARTIFACT_FORMAT,
                 "labels": labels,
                 "pretrained": cfg["pretrained"],
-                "frozen_bn": cfg["pretrained"] != "none",
+                "frozen_bn": frozen_bn,
+                "initial_model_sha256": initial_model_sha256,
                 "state_dict": model.state_dict(),
             },
             artifact,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from django.http import HttpRequest, JsonResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_http_methods
 
@@ -15,12 +15,14 @@ from .models import (
     OperationExecution,
     OperationLearningExample,
     OperationSourceRecording,
+    OperationTrainingFrame,
     OperationTrainingJob,
 )
 from .operation_views import _error, _json_body, _no_store
 from .operations import examples as learning_examples
 from .operations import splits as learning_splits
 from .operations import teaching as learning_teaching
+from .operations import training_frames
 from .permissions import access
 
 
@@ -103,6 +105,90 @@ def operation_learning_examples(request: HttpRequest, operation_id):
             status=201 if created else 200,
         )
     )
+
+
+@access(POST="label")
+@require_http_methods(["GET", "POST"])
+def operation_training_frames(request: HttpRequest, operation_id):
+    """List extracted stills or extract the source still for one learning example."""
+    operation = _owner_operation(request, operation_id)
+    if request.method == "GET":
+        rows = OperationTrainingFrame.objects.filter(operation=operation).prefetch_related("boxes")
+        return _no_store(JsonResponse({"frames": [training_frames.serialize_frame(row) for row in rows]}))
+    try:
+        payload = _json_body(request)
+        if not isinstance(payload, dict) or set(payload) != {"example_id"}:
+            raise ValueError("Provide the example_id to extract a frame for.")
+        example = get_object_or_404(OperationLearningExample, id=payload["example_id"], operation=operation)
+        frame, created = training_frames.extract_for_example(operation=operation, example=example, user=request.user)
+    except training_frames.TrainingFrameError as error:
+        return _error(str(error))
+    return _no_store(
+        JsonResponse(
+            {"frame": training_frames.serialize_frame(frame), "created": created},
+            status=201 if created else 200,
+        )
+    )
+
+
+@access(POST="label")
+@require_http_methods(["POST"])
+def operation_training_frame_annotations(request: HttpRequest, frame_id):
+    frame = get_object_or_404(
+        OperationTrainingFrame.objects.select_related("operation", "example").prefetch_related("boxes"),
+        id=frame_id,
+        operation__created_by=request.user,
+    )
+    try:
+        payload = _json_body(request)
+        if not isinstance(payload, dict) or set(payload) != {"boxes"}:
+            raise ValueError("Send the complete boxes list for this frame.")
+        frame = training_frames.replace_boxes(frame=frame, user=request.user, boxes=payload["boxes"])
+    except training_frames.TrainingFrameError as error:
+        return _error(str(error))
+    return _no_store(JsonResponse({"frame": training_frames.serialize_frame(frame)}))
+
+
+@access(POST="train")
+@require_http_methods(["POST"])
+def operation_training_frame_review(request: HttpRequest, frame_id):
+    frame = get_object_or_404(
+        OperationTrainingFrame.objects.select_related("operation", "example").prefetch_related("boxes"),
+        id=frame_id,
+        operation__created_by=request.user,
+    )
+    try:
+        payload = _json_body(request)
+        if not isinstance(payload, dict) or set(payload) - {"status", "verified_empty"}:
+            raise ValueError("Send status and, only for an empty image, verified_empty.")
+        verified_empty = payload.get("verified_empty", False)
+        if not isinstance(verified_empty, bool):
+            raise ValueError("verified_empty must be true or false.")
+        frame = training_frames.review_frame(
+            frame=frame,
+            user=request.user,
+            status=str(payload.get("status") or ""),
+            verified_empty=verified_empty,
+        )
+    except training_frames.TrainingFrameError as error:
+        return _error(str(error))
+    return _no_store(JsonResponse({"frame": training_frames.serialize_frame(frame)}))
+
+
+@access()
+@require_http_methods(["GET"])
+def operation_training_frame_image(request: HttpRequest, frame_id):
+    frame = get_object_or_404(
+        OperationTrainingFrame.objects.select_related("operation"), id=frame_id, operation__created_by=request.user
+    )
+    try:
+        body = training_frames.image_bytes(frame)
+    except training_frames.TrainingFrameError:
+        return _error("The stored frame is unavailable or has changed; re-extract it from its source recording.")
+    response = HttpResponse(body, content_type="image/png")
+    response["Cache-Control"] = "no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @access(POST="label")

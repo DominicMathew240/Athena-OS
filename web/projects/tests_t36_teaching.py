@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 import hashlib
+import io
 from pathlib import Path
+from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.utils import timezone
+from PIL import Image
 
 from .models import (
     DatasetVersion,
@@ -15,6 +22,8 @@ from .models import (
     OperationModelBinding,
     OperationReleaseBundle,
     OperationSourceRecording,
+    OperationTrainingBox,
+    OperationTrainingFrame,
     OperationTrainingJob,
     Project,
     TrainingRun,
@@ -48,21 +57,26 @@ def _trained_model(*, owner, name: str, version: int, stage: str, modality: str 
     run = TrainingRun.objects.create(
         project=project,
         dataset_version=dv,
-        backend="torchvision-frcnn",
+        backend="torchvision-fasterrcnn",
         config={"epochs": 3},
         config_sha256=hashlib.sha256(f"{name}-cfg".encode()).hexdigest(),
         dataset_manifest_sha256=dv.manifest_sha256,
         status=TrainingRun.SUCCEEDED,
         created_by=owner,
     )
+    artifact_path = f"models/{name}-v{version}.pt"
+    artifact_bytes = f"{name}-v{version}".encode()
+    absolute_artifact = Path(settings.DATA_HOME) / artifact_path
+    absolute_artifact.parent.mkdir(parents=True, exist_ok=True)
+    absolute_artifact.write_bytes(artifact_bytes)
     return ModelVersion.objects.create(
         project=project,
         training_run=run,
-        backend="torchvision-frcnn",
+        backend="torchvision-fasterrcnn",
         task=recipe or "vision-detection",
         version=version,
-        artifact_path=f"models/{name}-v{version}.pt",
-        artifact_sha256=hashlib.sha256(f"{name}-v{version}".encode()).hexdigest(),
+        artifact_path=artifact_path,
+        artifact_sha256=hashlib.sha256(artifact_bytes).hexdigest(),
         artifact_size_bytes=1024,
         label_names=["person"],
         stage=stage,
@@ -100,6 +114,71 @@ class GuidedTeachingTests(DurableExecutionBase):
             learning_examples.set_example_status(
                 example=row, user=self.user, status=OperationLearningExample.STATUS_VERIFIED
             )
+            row.session = 1
+            row.save(update_fields=["session"])
+            image = Image.new("RGB", (64, 48), color=(32, 80, 128))
+            stream = io.BytesIO()
+            image.save(stream, format="PNG")
+            frame_bytes = stream.getvalue()
+            frame_sha = hashlib.sha256(frame_bytes).hexdigest()
+            storage_key = default_storage.save(
+                f"operation-training-frames/test/{row.id}-{frame_sha}.png", ContentFile(frame_bytes)
+            )
+            frame = OperationTrainingFrame.objects.create(
+                operation=self.operation,
+                example=row,
+                recording=rec,
+                recording_sha256=rec.sha256,
+                time_pts=row.time_pts,
+                session=1,
+                storage_key=storage_key,
+                frame_sha256=frame_sha,
+                width=64,
+                height=48,
+                status=OperationTrainingFrame.STATUS_VERIFIED,
+                created_by=self.user,
+                verified_by=self.user,
+                verified_at=timezone.now(),
+            )
+            OperationTrainingBox.objects.create(
+                frame=frame,
+                label="person",
+                x=0.1,
+                y=0.1,
+                width=0.4,
+                height=0.6,
+                created_by=self.user,
+            )
+
+    def _install_real_torchvision_checkpoint(self):
+        import torch
+
+        from projects.training.torchvision_frcnn import ARTIFACT_FORMAT, TorchvisionFasterRCNN
+
+        torch.set_num_threads(2)
+        backend = TorchvisionFasterRCNN()
+        model = backend.build_model(2)
+        artifact = Path(settings.DATA_HOME) / self.compat_model.artifact_path
+        torch.save(
+            {
+                "format": ARTIFACT_FORMAT,
+                "labels": ["person"],
+                "pretrained": "none",
+                "frozen_bn": False,
+                "initial_model_sha256": None,
+                "state_dict": model.state_dict(),
+            },
+            artifact,
+        )
+        body = artifact.read_bytes()
+        self.compat_model.artifact_sha256 = hashlib.sha256(body).hexdigest()
+        self.compat_model.artifact_size_bytes = len(body)
+        from django.db.models import Model
+
+        Model.save(
+            self.compat_model,
+            update_fields=["artifact_sha256", "artifact_size_bytes"],
+        )
 
     def test_compatible_starting_models_and_binding_priority(self):
         OperationModelBinding.objects.create(
@@ -126,6 +205,53 @@ class GuidedTeachingTests(DurableExecutionBase):
         self.assertIn(str(self.candidate_model.id), incompat_ids)
         self.assertIn(str(self.ocr_model.id), incompat_ids)
         self.assertNotIn(str(self.foreign_model.id), incompat_ids)
+
+    def test_start_refuses_timestamp_only_examples_without_verified_frames(self):
+        example, _ = learning_examples.add_example(
+            operation=self.operation,
+            recording=self.recording,
+            user=self.user,
+            time_pts=1.0,
+            polarity="positive",
+            selection_kind="miss",
+        )
+        learning_examples.set_example_status(
+            example=example, user=self.user, status=OperationLearningExample.STATUS_VERIFIED
+        )
+        response = self.client.post(
+            f"/api/operations/{self.operation.id}/teaching-jobs",
+            data={"base_model_version_id": str(self.compat_model.id)},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("verified extracted frame", response.json()["error"].lower())
+
+    def test_starting_model_must_have_a_present_unmodified_artifact(self):
+        artifact = Path(settings.DATA_HOME) / self.compat_model.artifact_path
+        artifact.unlink()
+        missing = learning_teaching.check_starting_model_compatibility(self.operation, self.compat_model)
+        self.assertFalse(missing["compatible"])
+        self.assertIn("artifact", missing["reason"].lower())
+        overview = self.client.get(f"/api/operations/{self.operation.id}/teaching")
+        self.assertEqual(overview.status_code, 200)
+        incompatible = overview.json()["starting_models"]["incompatible"]
+        entry = next(item for item in incompatible if item["model_version_id"] == str(self.compat_model.id))
+        self.assertIn("artifact", entry["reason"].lower())
+
+        artifact.parent.mkdir(parents=True, exist_ok=True)
+        artifact.write_bytes(b"tampered weights")
+        changed = learning_teaching.check_starting_model_compatibility(self.operation, self.compat_model)
+        self.assertFalse(changed["compatible"])
+        self.assertIn("checksum", changed["reason"].lower())
+
+        self._add_verified_examples(3)
+        refused = self.client.post(
+            f"/api/operations/{self.operation.id}/teaching-jobs",
+            data={"base_model_version_id": str(self.compat_model.id)},
+            content_type="application/json",
+        )
+        self.assertEqual(refused.status_code, 409)
+        self.assertIn("checksum", refused.json()["error"].lower())
 
     def test_start_requires_verified_splits_stores_exact_lineage_and_keeps_bundles_untouched(self):
         # Pending candidate alone cannot start guided training.
@@ -192,6 +318,97 @@ class GuidedTeachingTests(DurableExecutionBase):
         # Release bundle stays completely unchanged.
         self.assertEqual(OperationReleaseBundle.objects.get(id=self.bundle.id).snapshot_sha256, bundle_before)
 
+    def test_teaching_registers_backend_result_and_held_out_evaluation(self):
+        self._add_verified_examples(3)
+        self._install_real_torchvision_checkpoint()
+        start = self.client.post(
+            f"/api/operations/{self.operation.id}/teaching-jobs",
+            data={"base_model_version_id": str(self.compat_model.id), "epochs": 1},
+            content_type="application/json",
+        )
+        self.assertEqual(start.status_code, 201, start.content)
+        job = OperationTrainingJob.objects.get(id=start.json()["job"]["id"])
+        finished = learning_teaching.run_teaching_job(job)
+
+        self.assertEqual(finished.status, OperationTrainingJob.SUCCEEDED, finished.error)
+        self.assertIsNotNone(finished.result_model_version_id)
+        self.assertTrue(finished.metrics["held_out"]["available"])
+        self.assertGreater(finished.metrics["held_out"]["data"]["images"], 0)
+        registered = finished.result_model_version
+        artifact = Path(settings.DATA_HOME) / registered.artifact_path
+        self.assertTrue(artifact.is_file())
+        self.assertEqual(hashlib.sha256(artifact.read_bytes()).hexdigest(), registered.artifact_sha256)
+        self.assertEqual(registered.stage, ModelVersion.CANDIDATE)
+        self.assertEqual(registered.training_run.status, TrainingRun.SUCCEEDED)
+
+    def test_real_backend_failure_does_not_register_candidate_artifact(self):
+        self._add_verified_examples(3)
+        self._install_real_torchvision_checkpoint()
+        start = self.client.post(
+            f"/api/operations/{self.operation.id}/teaching-jobs",
+            data={"base_model_version_id": str(self.compat_model.id), "epochs": 1},
+            content_type="application/json",
+        )
+        self.assertEqual(start.status_code, 201, start.content)
+        job = OperationTrainingJob.objects.get(id=start.json()["job"]["id"])
+
+        from projects.training.torchvision_frcnn import TorchvisionFasterRCNN
+
+        real_train = TorchvisionFasterRCNN.train
+
+        def train_then_fail(backend, dataset_dir, config, progress_cb, cancel_cb, *, initial_checkpoint=None):
+            real_train(
+                backend,
+                dataset_dir,
+                config,
+                progress_cb,
+                cancel_cb,
+                initial_checkpoint=initial_checkpoint,
+            )
+            raise RuntimeError("test failure after real detector training")
+
+        with mock.patch.object(TorchvisionFasterRCNN, "train", train_then_fail):
+            finished = learning_teaching.run_teaching_job(job)
+
+        self.assertEqual(finished.status, OperationTrainingJob.FAILED)
+        self.assertIn("test failure after real detector training", finished.error)
+        self.assertIsNone(finished.result_model_version_id)
+        self.assertFalse(TrainingRun.objects.filter(config__operation_training_job_id=str(job.id)).exists())
+        self.assertFalse(ModelVersion.objects.filter(artifact_path__contains=str(job.id)).exists())
+
+    def test_running_cancellation_stops_real_backend_before_artifact_registration(self):
+        self._add_verified_examples(3)
+        self._install_real_torchvision_checkpoint()
+        start = self.client.post(
+            f"/api/operations/{self.operation.id}/teaching-jobs",
+            data={"base_model_version_id": str(self.compat_model.id), "epochs": 1},
+            content_type="application/json",
+        )
+        self.assertEqual(start.status_code, 201, start.content)
+        job = OperationTrainingJob.objects.get(id=start.json()["job"]["id"])
+        from projects.training.torchvision_frcnn import TorchvisionFasterRCNN
+
+        real_train = TorchvisionFasterRCNN.train
+
+        def cancel_then_train(backend, dataset_dir, config, progress_cb, cancel_cb, *, initial_checkpoint=None):
+            current = OperationTrainingJob.objects.get(pk=job.pk)
+            learning_teaching.cancel_teaching_job(job=current, user=self.user)
+            return real_train(
+                backend,
+                dataset_dir,
+                config,
+                progress_cb,
+                cancel_cb,
+                initial_checkpoint=initial_checkpoint,
+            )
+
+        with mock.patch.object(TorchvisionFasterRCNN, "train", cancel_then_train):
+            finished = learning_teaching.run_teaching_job(job)
+
+        self.assertEqual(finished.status, OperationTrainingJob.CANCELLED, finished.error)
+        self.assertIsNone(finished.result_model_version_id)
+        self.assertFalse(ModelVersion.objects.filter(artifact_path__contains=str(job.id)).exists())
+
     def test_progress_cancel_retry_and_role_guards(self):
         self._add_verified_examples(3)
         start = self.client.post(
@@ -219,7 +436,7 @@ class GuidedTeachingTests(DurableExecutionBase):
         # Cancelling again returns 409.
         self.assertEqual(self.client.post(f"/api/operation-teaching-jobs/{job_id}/cancel").status_code, 409)
 
-        # Retry spawns a fresh queued job linked via retried_from_id, then runs to completion.
+        # Retry creates a fresh job with the same frozen lineage.
         retried = self.client.post(f"/api/operation-teaching-jobs/{job_id}/retry")
         self.assertEqual(retried.status_code, 201, retried.content)
         retried_job = retried.json()["job"]
@@ -227,16 +444,19 @@ class GuidedTeachingTests(DurableExecutionBase):
         self.assertEqual(retried_job["retried_from_id"], job_id)
 
         finished = learning_teaching.run_teaching_job(OperationTrainingJob.objects.get(id=retried_job["id"]))
-        self.assertEqual(finished.status, OperationTrainingJob.SUCCEEDED)
-        self.assertEqual(finished.progress, 1.0)
-        self.assertEqual(finished.metrics["split_manifest_sha256"], retried_job["data_version"]["split_manifest_sha256"])
+        self.assertEqual(finished.status, OperationTrainingJob.FAILED)
+        self.assertIn("torch", finished.error.lower())
+        self.assertIsNone(finished.result_model_version_id)
+        self.assertLess(finished.progress, 1.0)
 
         detail = self.client.get(f"/api/operation-teaching-jobs/{retried_job['id']}")
         self.assertEqual(detail.status_code, 200)
-        self.assertEqual(detail.json()["job"]["status"], "succeeded")
+        self.assertEqual(detail.json()["job"]["status"], "failed")
 
-        # Retrying a succeeded job is refused cleanly (409).
-        self.assertEqual(self.client.post(f"/api/operation-teaching-jobs/{retried_job['id']}/retry").status_code, 409)
+        # A failed job remains retryable without mutating its frozen inputs.
+        retry_again = self.client.post(f"/api/operation-teaching-jobs/{retried_job['id']}/retry")
+        self.assertEqual(retry_again.status_code, 201, retry_again.content)
+        self.assertEqual(retry_again.json()["job"]["status"], "queued")
 
         # Cross-owner access is 404.
         other = get_user_model().objects.create_user("t36-stranger")

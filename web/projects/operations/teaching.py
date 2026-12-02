@@ -10,6 +10,9 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import shutil
+import tempfile
+from pathlib import Path
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -18,13 +21,20 @@ from django.utils import timezone
 from projects.datasets import splits as datasets_splits
 from projects.datasets.manifest import opaque_user
 from projects.models import (
+    DatasetVersion,
+    ModelEvent,
     ModelVersion,
     Operation,
     OperationDraft,
     OperationModelBinding,
     OperationTrainingJob,
+    Project,
+    TrainingRun,
 )
+from projects.operations import detection_dataset
 from projects.operations import splits as learning_splits
+from projects.training import get_backend, models_root
+from projects.training.base import TrainingCancelled
 
 SCHEMA_OVERVIEW = "t36.teaching_overview.v1"
 SCHEMA_JOB = "t36.teaching_job.v1"
@@ -36,7 +46,7 @@ PRESETS = {
 MIN_EPOCHS = 1
 MAX_EPOCHS = 50
 MAX_LR = 0.1
-DEFAULT_BACKEND = "torchvision-frcnn"
+DEFAULT_BACKEND = "torchvision-fasterrcnn"
 
 
 class TeachingError(ValueError):
@@ -76,6 +86,16 @@ def check_starting_model_compatibility(operation: Operation, model_version: Mode
         return {**base, "compatible": False, "reason": "Only approved models can start operation fine-tuning."}
     if project.modality != "image" or task_key == "handwriting-ocr":
         return {**base, "compatible": False, "reason": "This starting model is not an image detection model."}
+    from ..training.lifecycle import LifecycleError, verify_artifact
+
+    try:
+        verify_artifact(model_version)
+    except (LifecycleError, OSError) as error:
+        if "checksum" in str(error).lower():
+            reason = "The approved starting model artifact does not match its recorded checksum. Re-train the model."
+        else:
+            reason = "The approved starting model artifact is missing or stored in an invalid location. Re-train the model."
+        return {**base, "compatible": False, "reason": reason}
     return {
         **base,
         "compatible": True,
@@ -177,6 +197,8 @@ def serialize_job(job: OperationTrainingJob) -> dict[str, Any]:
             "grouping": job.grouping,
             "split_manifest_sha256": job.split_manifest_sha256,
             "verified_example_count": int(job.verified_example_count),
+            "dataset_sha256": job.dataset_sha256,
+            "dataset_manifest_sha256": job.dataset_manifest_sha256,
             "split_counts": split_counts,
             "split_config": job.split_config or {},
             "augmentation_policy": (manifest.get("augmentation_policy") or {}).get("mode", learning_splits.AUGMENTATION_POLICY),
@@ -222,6 +244,13 @@ def start_teaching_job(
     if int((manifest["splits"]["train"] or {}).get("count") or 0) < 1:
         raise TeachingError("The Training split has zero verified examples; add or adjust verified examples first.")
 
+    try:
+        dataset_artifact = detection_dataset.materialize_training_dataset(
+            operation=operation, split_manifest=manifest
+        )
+    except detection_dataset.DatasetMaterializationError as error:
+        raise TeachingError(str(error)) from error
+
     config, config_sha256 = build_teaching_config(
         preset=preset,
         epochs=epochs,
@@ -244,6 +273,10 @@ def start_teaching_job(
                 split_manifest_sha256=manifest["manifest_sha256"],
                 split_manifest=manifest,
                 verified_example_count=manifest["verified_total"],
+                dataset_storage_key=dataset_artifact.storage_key,
+                dataset_sha256=dataset_artifact.sha256,
+                dataset_manifest_sha256=dataset_artifact.manifest_sha256,
+                dataset_manifest=dataset_artifact.manifest,
                 backend=backend,
                 config=config,
                 config_sha256=config_sha256,
@@ -252,6 +285,9 @@ def start_teaching_job(
                 status_message="Queued with verified splits and compatible starting model.",
             )
     except IntegrityError as error:
+        from django.core.files.storage import default_storage
+
+        default_storage.delete(dataset_artifact.storage_key)
         raise TeachingError("A guided training job is already active for this operation.", status=409) from error
     return job
 
@@ -335,20 +371,174 @@ def run_teaching_job(job: OperationTrainingJob) -> OperationTrainingJob:
             locked.save(update_fields=["status", "finished_at", "status_message"])
             return locked
 
-        locked.status = OperationTrainingJob.SUCCEEDED
-        locked.progress = 1.0
+        backend = get_backend(locked.backend)
+        from projects.training.torchvision_frcnn import TorchvisionFasterRCNN
+
+        if locked.backend != DEFAULT_BACKEND or not isinstance(backend, TorchvisionFasterRCNN):
+            raise ValueError("Guided operation training requires the torchvision Faster R-CNN backend.")
+        dataset_root = models_root().parent / "operation-training-scratch"
+        dataset_root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=f"{locked.id}-", dir=dataset_root) as scratch:
+            scratch_root = Path(scratch)
+            dataset_dir = scratch_root / "dataset"
+            manifest, labels = detection_dataset.export_backend_dataset(
+                storage_key=locked.dataset_storage_key,
+                expected_sha256=locked.dataset_sha256,
+                destination=dataset_dir,
+            )
+            if labels != list(locked.base_model_version.label_names):
+                raise ValueError("The verified dataset labels do not exactly match the selected starting model.")
+            if not backend.eval_items(dataset_dir, "test"):
+                raise ValueError("The frozen session-aware split has no held-out test frames for evaluation.")
+
+            from projects.training.lifecycle import verify_artifact
+
+            initial_checkpoint = verify_artifact(locked.base_model_version)
+            base_digest = hashlib.sha256(initial_checkpoint.read_bytes()).hexdigest()
+            if base_digest != locked.base_model_artifact_sha256:
+                raise ValueError("The selected starting model changed after the job was queued.")
+
+            train_config = {
+                "epochs": int(locked.config["epochs"]),
+                "batch_size": 1,
+                "learning_rate": float(locked.config["learning_rate"]),
+                "seed": int(locked.config.get("seed", 0)),
+                "threads": int(locked.config.get("threads", 0)),
+                "pretrained": "none",
+            }
+
+            def cancelled() -> bool:
+                locked.refresh_from_db(fields=["cancel_requested"])
+                return locked.cancel_requested
+
+            def report_progress(value: float, message: str) -> None:
+                if cancelled():
+                    return
+                locked.progress = min(0.9, 0.25 + max(0.0, min(1.0, value)) * 0.65)
+                locked.status_message = message[:1000]
+                locked.save(update_fields=["progress", "status_message"])
+
+            result = backend.train(
+                dataset_dir,
+                train_config,
+                report_progress,
+                cancelled,
+                initial_checkpoint=initial_checkpoint,
+            )
+            if cancelled():
+                raise TrainingCancelled("Training was cancelled before artifact registration.")
+            if result.label_names != labels or not result.artifact_path.is_file():
+                raise ValueError("The detector backend returned an invalid or incompatible model artifact.")
+
+            test_items = backend.eval_items(dataset_dir, "test")
+            evaluation = backend.evaluate(
+                result.artifact_path,
+                test_items,
+                labels,
+                {"confidence": 0.5, "max_boxes": 100},
+            )
+            output_path = models_root() / "operation-teaching" / str(locked.operation_id) / f"{locked.id}.pt"
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(result.artifact_path, output_path)
+            artifact_digest = hashlib.sha256(output_path.read_bytes()).hexdigest()
+            artifact_size = output_path.stat().st_size
+            relative_artifact = output_path.relative_to(models_root().parent).as_posix()
+            split_counts = {split: len(manifest["samples"]) for split in ("train", "val", "test")}
+            box_count = sum(len(sample["boxes"]) for sample in manifest["samples"])
+            dataset_manifest_sha = locked.dataset_manifest_sha256
+            run_config = {
+                **train_config,
+                "operation_training_job_id": str(locked.id),
+                "base_model_version_id": str(locked.base_model_version_id),
+                "base_model_artifact_sha256": base_digest,
+                "split_manifest_sha256": locked.split_manifest_sha256,
+                "dataset_sha256": locked.dataset_sha256,
+            }
+            with transaction.atomic():
+                project = Project.objects.create(
+                    name=f"{locked.operation.name} guided detector",
+                    modality="image",
+                    task="vision-detection",
+                    recipe="vision-detection",
+                    labels=labels,
+                )
+                dataset_version = DatasetVersion.objects.create(
+                    project=project,
+                    version=1,
+                    created_by=locked.created_by,
+                    label_names=labels,
+                    image_count=len(manifest["samples"]),
+                    box_count=box_count,
+                    split_config=locked.split_config,
+                    manifest=manifest,
+                    manifest_sha256=dataset_manifest_sha,
+                )
+                training_run = TrainingRun.objects.create(
+                    project=project,
+                    dataset_version=dataset_version,
+                    dataset_manifest_sha256=dataset_manifest_sha,
+                    backend=locked.backend,
+                    task="vision-detection",
+                    annotation_kind="boxes",
+                    config=run_config,
+                    config_sha256=_canonical_sha256(run_config),
+                    status=TrainingRun.SUCCEEDED,
+                    progress=1.0,
+                    metrics={**result.metrics, "held_out": evaluation, "split_counts": split_counts},
+                    created_by=locked.created_by,
+                    started_at=locked.started_at,
+                    finished_at=timezone.now(),
+                )
+                model_version = ModelVersion.objects.create(
+                    project=project,
+                    version=1,
+                    training_run=training_run,
+                    backend=locked.backend,
+                    task="vision-detection",
+                    artifact_path=relative_artifact,
+                    artifact_sha256=artifact_digest,
+                    artifact_size_bytes=artifact_size,
+                    label_names=labels,
+                    evaluation=evaluation,
+                    stage=ModelVersion.CANDIDATE,
+                )
+                ModelEvent.objects.create(
+                    project=project,
+                    model_version=model_version,
+                    training_run=training_run,
+                    kind="run_finished",
+                    to_state=TrainingRun.SUCCEEDED,
+                    note="Guided operation detector artifact registered as a candidate.",
+                    actor=locked.created_by,
+                    actor_id_snapshot=locked.created_by_id,
+                )
+                locked.refresh_from_db(fields=["cancel_requested"])
+                if locked.cancel_requested:
+                    raise TrainingCancelled("Training was cancelled before artifact registration completed.")
+                locked.result_model_version = model_version
+                locked.status = OperationTrainingJob.SUCCEEDED
+                locked.progress = 1.0
+                locked.metrics = {
+                    **result.metrics,
+                    "held_out": evaluation,
+                    "split_counts": split_counts,
+                    "dataset_sha256": locked.dataset_sha256,
+                    "artifact_sha256": artifact_digest,
+                    "model_version_id": str(model_version.id),
+                }
+                locked.finished_at = timezone.now()
+                locked.status_message = "Detector trained, evaluated, and registered as a candidate model."
+                locked.save(update_fields=[
+                    "result_model_version", "status", "progress", "metrics", "finished_at", "status_message"
+                ])
+        return locked
+    except TrainingCancelled as error:
+        locked.status = OperationTrainingJob.CANCELLED
+        locked.progress = 0.0
         locked.finished_at = timezone.now()
-        locked.status_message = "Completed fine-tuning run with recorded data, model, and config lineage."
-        locked.metrics = {
-            "train_examples": len(partition["train"]),
-            "val_examples": len(partition["val"]),
-            "test_examples": len(partition["test"]),
-            "split_manifest_sha256": locked.split_manifest_sha256,
-            "base_model_artifact_sha256": locked.base_model_artifact_sha256,
-            "config_sha256": locked.config_sha256,
-            "augmentation_policy": learning_splits.AUGMENTATION_POLICY,
-        }
-        locked.save(update_fields=["status", "progress", "finished_at", "status_message", "metrics"])
+        locked.error = str(error)[:500]
+        locked.status_message = "Training was cancelled; no model was registered."
+        locked.save(update_fields=["status", "progress", "finished_at", "error", "status_message"])
         return locked
     except Exception as error:
         locked.status = OperationTrainingJob.FAILED

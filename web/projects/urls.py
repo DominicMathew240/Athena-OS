@@ -159,6 +159,26 @@ urlpatterns = [
         name="operation-learning-examples",
     ),
     path(
+        "api/operations/<uuid:operation_id>/training-frames",
+        example_views.operation_training_frames,
+        name="operation-training-frames",
+    ),
+    path(
+        "api/operation-training-frames/<uuid:frame_id>/annotations",
+        example_views.operation_training_frame_annotations,
+        name="operation-training-frame-annotations",
+    ),
+    path(
+        "api/operation-training-frames/<uuid:frame_id>/review",
+        example_views.operation_training_frame_review,
+        name="operation-training-frame-review",
+    ),
+    path(
+        "api/operation-training-frames/<uuid:frame_id>/image",
+        example_views.operation_training_frame_image,
+        name="operation-training-frame-image",
+    ),
+    path(
         "api/operation-learning-examples/<uuid:example_id>/status",
         example_views.learning_example_status,
         name="operation-learning-example-status",

@@ -1467,6 +1467,8 @@ class OperationLearningExample(models.Model):
     recording_sha256 = models.CharField(max_length=64)
     bundle_sha256 = models.CharField(max_length=64, blank=True, default="")
     time_pts = models.FloatField(help_text="Seconds into the recording (source timeline).")
+    # T20 session identity is frozen on the example itself; event joins are optional.
+    session = models.PositiveIntegerField(default=0)
     polarity = models.CharField(max_length=16, choices=POLARITY_CHOICES)
     selection_kind = models.CharField(max_length=32, choices=KIND_CHOICES)
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_CANDIDATE)
@@ -1503,6 +1505,75 @@ class OperationLearningExample(models.Model):
 
     def __str__(self) -> str:
         return f"{self.polarity}:{self.selection_kind}:{self.content_sha256[:12]}"
+
+
+class OperationTrainingFrame(models.Model):
+    """A decoded, private still tied to its exact source bytes and reviewed example (T37)."""
+
+    STATUS_CANDIDATE, STATUS_VERIFIED, STATUS_REJECTED = "candidate", "verified", "rejected"
+    STATUS_CHOICES = [
+        (STATUS_CANDIDATE, "Needs review"),
+        (STATUS_VERIFIED, "Verified"),
+        (STATUS_REJECTED, "Rejected"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    operation = models.ForeignKey(Operation, on_delete=models.CASCADE, related_name="training_frames")
+    example = models.OneToOneField(
+        OperationLearningExample, on_delete=models.PROTECT, related_name="training_frame"
+    )
+    recording = models.ForeignKey(
+        OperationSourceRecording, on_delete=models.PROTECT, related_name="training_frames"
+    )
+    recording_sha256 = models.CharField(max_length=64)
+    time_pts = models.FloatField()
+    session = models.PositiveIntegerField()
+    storage_key = models.CharField(max_length=500)
+    frame_sha256 = models.CharField(max_length=64)
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_CANDIDATE)
+    verified_empty = models.BooleanField(default=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("time_pts", "id")
+        constraints = (
+            models.UniqueConstraint(fields=("recording", "frame_sha256", "example"), name="operationtrainingframe_source_identity"),
+        )
+        indexes = (models.Index(fields=("operation", "status", "session")),)
+
+    def __str__(self) -> str:
+        return f"{self.recording_sha256[:12]}@{self.time_pts:.6f}s"
+
+
+class OperationTrainingBox(models.Model):
+    """One normalized, reviewer-authored detector box on an operation training frame."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    frame = models.ForeignKey(OperationTrainingFrame, on_delete=models.CASCADE, related_name="boxes")
+    label = models.CharField(max_length=100)
+    x = models.FloatField()
+    y = models.FloatField()
+    width = models.FloatField()
+    height = models.FloatField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("label", "y", "x", "id")
+        constraints = (
+            models.CheckConstraint(condition=Q(x__gte=0, y__gte=0, width__gt=0, height__gt=0), name="operationtrainingbox_nonnegative"),
+            models.CheckConstraint(condition=Q(x__lte=1, y__lte=1, width__lte=1, height__lte=1), name="operationtrainingbox_unit_range"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.label}@{self.x:.3f},{self.y:.3f}"
 
 
 class OperationRecording(models.Model):
@@ -1633,6 +1704,10 @@ class OperationTrainingJob(_GuardedModel):
         "split_config",
         "split_manifest_sha256",
         "split_manifest",
+        "dataset_storage_key",
+        "dataset_sha256",
+        "dataset_manifest_sha256",
+        "dataset_manifest",
         "backend",
         "config",
         "config_sha256",
@@ -1660,8 +1735,12 @@ class OperationTrainingJob(_GuardedModel):
     split_manifest_sha256 = models.CharField(max_length=64)
     split_manifest = models.JSONField(default=dict)
     verified_example_count = models.PositiveIntegerField(default=0)
+    dataset_storage_key = models.CharField(max_length=500, blank=True, default="")
+    dataset_sha256 = models.CharField(max_length=64, blank=True, default="")
+    dataset_manifest_sha256 = models.CharField(max_length=64, blank=True, default="")
+    dataset_manifest = models.JSONField(default=dict)
 
-    backend = models.CharField(max_length=80, default="torchvision-frcnn")
+    backend = models.CharField(max_length=80, default="torchvision-fasterrcnn")
     config = models.JSONField(default=dict)
     config_sha256 = models.CharField(max_length=64)
 

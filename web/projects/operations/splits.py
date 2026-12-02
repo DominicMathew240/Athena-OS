@@ -36,8 +36,7 @@ def source_group_key(example: OperationLearningExample, grouping: str) -> str:
     if grouping == GROUPING_RECORDING:
         return f"recording:{recording_key}"
     if grouping == GROUPING_RECORDING_SESSION:
-        session_val = example.event.session if (example.event_id and example.event is not None) else 0
-        return f"recording:{recording_key}|session:{int(session_val)}"
+        return f"recording:{recording_key}|session:{int(example.session)}"
     raise SplitError("Grouping must be by_recording or by_recording_session.")
 
 
