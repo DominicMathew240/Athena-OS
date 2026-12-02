@@ -209,7 +209,7 @@ html:has(body.lp) { container-type: scroll-state; }
   transition: transform .15s var(--ease), background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease);
 }
 .lp-btn--sm { min-block-size: 2.15rem; padding: 0.38rem 0.8rem; font-size: 0.875rem; }
-.lp-btn--primary { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); }
+.lp .lp-btn--primary { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); }
 .lp-btn--primary:hover { background: var(--c-accent-hover); border-color: var(--c-accent-hover); transform: translateY(-1px); }
 .lp-btn--primary .ico, .lp-btn--outline .ico, .lp-btn--line .ico { transition: transform .15s var(--ease); }
 .lp-btn--primary:hover .ico, .lp-btn--outline:hover .ico, .lp-btn--line:hover .ico { transform: translateX(3px); }
@@ -348,7 +348,7 @@ html:has(body.lp) { container-type: scroll-state; }
   transition: color .15s var(--ease), background-color .15s var(--ease);
 }
 .lp-demo-tabs button:hover { color: var(--c-text); background: var(--c-surface-2); }
-.lp-demo-tabs button[aria-selected="true"] { background: var(--c-accent); color: var(--c-on-accent); }
+.lp .lp-demo-tabs button[aria-selected="true"] { background: var(--c-accent); color: var(--c-on-accent); }
 .lp-demo-live { margin-left: auto; color: var(--c-text-3); font: 600 10.5px/1 var(--font-mono); letter-spacing: .1em; }
 
 .lp-demo-stage { position: relative; min-width: 0; padding: 12px; display: grid; gap: 10px; }

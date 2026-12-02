@@ -259,6 +259,11 @@ def _session(artifact: Path):
 _SESSIONS: dict[str, Any] = {}
 
 
+def _onnx_export_available() -> bool:
+    """The ONNX runtime enables export only when PyTorch's exporter dependency is installed too."""
+    return all(importlib.util.find_spec(name) is not None for name in ("onnx", "onnxruntime"))
+
+
 def _artifact_files(artifact: Path) -> tuple[Path, Path]:
     """(weights file, metadata file) of an artifact directory or file, Forge-layout compatible."""
     artifact = Path(artifact)
@@ -285,18 +290,19 @@ class AudioWavBackend(TrainingBackend):
     name = "audio-wav-cnn"
     description = (
         "Sound classification on CPU: log mel-spectrogram features per WAV clip and a tiny CNN, "
-        "exported to ONNX when onnxruntime is installed."
+        "exported to ONNX when onnx and onnxruntime are installed."
     )
     license_note = (
         "Code: PyTorch and torchvision are not used here except via the shared runner; this backend "
-        "uses PyTorch (BSD-3-Clause), numpy (BSD-3-Clause) and, optionally, onnxruntime (MIT) for "
-        "prediction. No pretrained weights are downloaded or shipped: the network starts from random "
+        "uses PyTorch (BSD-3-Clause), numpy (BSD-3-Clause), and optionally onnx (Apache-2.0) and "
+        "onnxruntime (MIT) for export and prediction. No pretrained weights are downloaded or "
+        "shipped: the network starts from random "
         "initialisation and learns only from your own clips. Models you train are derived from your "
         "own recordings; check the licence of those recordings."
     )
     constraints = (
-        "Needs torch and numpy in the worker environment; onnxruntime is optional (prediction falls "
-        "back to torch when it is missing).",
+        "Needs torch and numpy in the worker environment; onnxruntime is optional and requires onnx "
+        "for ONNX export (without both, prediction falls back to torch).",
         "CPU only. Expect seconds per epoch for a few hundred short clips on a laptop.",
         "WAV clips only (the audio modality plugin's limits): 0.25-60 s, 8-48 kHz, mono or stereo.",
         "Every clip is resampled to 16 kHz mono and padded or cropped to about 2 s of features, so "
@@ -312,6 +318,8 @@ class AudioWavBackend(TrainingBackend):
             note = "torch and numpy are installed."
             if importlib.util.find_spec("onnxruntime") is None:
                 note += " onnxruntime is not installed: models are saved as torch files."
+            elif importlib.util.find_spec("onnx") is None:
+                note += " onnx is not installed: ONNX export is disabled and models are saved as torch files."
             return Availability(True, note)
         return Availability(
             False,
@@ -353,7 +361,7 @@ class AudioWavBackend(TrainingBackend):
     def runtime_info(self) -> dict[str, Any]:
         torch, _, np = _torch_and_numpy()
         info = {"torch": torch.__version__, "numpy": np.__version__, "device": "cpu"}
-        if importlib.util.find_spec("onnxruntime") is not None:
+        if _onnx_export_available():
             import onnxruntime as ort
 
             info["onnxruntime"] = ort.__version__
@@ -451,14 +459,14 @@ class AudioWavBackend(TrainingBackend):
             scheduler.step()
             history.append({"epoch": epoch, "mean_loss": round(running / max(count, 1), 5)})
 
-        # Artifact: ONNX when onnxruntime is importable here (export only needs torch), else torch.
+        # Artifact: ONNX when both onnxruntime and torch's onnx exporter are installed, else torch.
         # The weights file is named model.bin so the runner's register_candidate finds it next to
         # this metadata sidecar (it copies every file of the artifact folder).
         artifact_dir = dataset_dir.parent / "artifact"
         artifact_dir.mkdir(parents=True, exist_ok=True)
         model.eval()
         dummy = torch.randn(1, 1, N_MELS, TARGET_FRAMES)
-        if importlib.util.find_spec("onnxruntime") is not None:
+        if _onnx_export_available():
             torch.onnx.export(
                 model,
                 dummy,

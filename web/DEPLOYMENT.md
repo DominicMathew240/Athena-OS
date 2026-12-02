@@ -133,7 +133,7 @@ process, and all of them run on the one requirements file above:
 | Recipe | Backend | Worker needs (beyond `requirements.txt`) |
 | --- | --- | --- |
 | Vision detection | `torchvision-fasterrcnn` (default) | `requirements-autolabel.txt` (torch, torchvision, transformers, numpy) |
-| Sound classification | `audio-wav-cnn` | the same file (torch, numpy); `onnxruntime` additionally gives ONNX artifacts and ONNX-based prediction — without it the model is saved and run as a torch state-dict, so it is optional |
+| Sound classification | `audio-wav-cnn` | the same file (torch, numpy); `onnx` plus `onnxruntime` enable ONNX artifacts and ONNX-based prediction — without `onnxruntime` the model is saved and run as a torch state-dict |
 | Handwriting reading | `ocr-trocr` | the same file (torch, transformers; the fine-tuning loop is Athena's own code) |
 
 In other words: a worker built the way this guide describes (the Dockerfile path, or

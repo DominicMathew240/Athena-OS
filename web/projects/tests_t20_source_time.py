@@ -60,6 +60,9 @@ def make_clip(directory, *, seconds=2, creation_time=None, drop_between=None):
         "libx264",
         "-pix_fmt",
         "yuv420p",
+        # Preserve the selected source PTS values instead of making the output CFR.
+        "-fps_mode",
+        "vfr",
         "-movflags",
         "+faststart",
     ]
@@ -315,6 +318,8 @@ class GapAndSessionTests(SourceTimeBase):
                 "libx264",
                 "-pix_fmt",
                 "yuv420p",
+                "-fps_mode",
+                "vfr",
                 "-movflags",
                 "+faststart",
                 "-metadata",

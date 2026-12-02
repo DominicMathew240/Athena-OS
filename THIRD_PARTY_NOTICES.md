@@ -36,7 +36,8 @@ and `web/requirements-autolabel.txt`; the rest are transitive and may change whe
 | mpmath | 1.3.0 | BSD-3-Clause | Copyright (c) 2005-2021 Fredrik Johansson and mpmath contributors |
 | networkx | 3.7 | BSD-3-Clause |  |
 | numpy | 2.1.3 | BSD-3-Clause | Copyright (c) 2005-2024, NumPy Developers; wheel LICENSE.txt also covers OpenBLAS, LAPACK and the GCC runtime library (GPL-3.0 with GCC Runtime Library Exception) |
-| onnxruntime | 1.20.1 | MIT | Audio training worker only (`web/requirements-autolabel.txt`; added 2026-11-19): the `audio-wav-cnn` backend exports ONNX artifacts and predicts through it when installed; a torch fallback is used otherwise. See the wheel's own licence/notice files for bundled components (not read in the audit) |
+| onnx | 1.20.1 | Apache-2.0 | Audio training worker only (`web/requirements-autolabel.txt`; added 2026-12-02): required by `torch.onnx.export` when ONNX Runtime is enabled. Preserve the wheel's license and notices |
+| onnxruntime | 1.32.0 | MIT | Audio training worker only (`web/requirements-autolabel.txt`; added 2026-11-19): used for ONNX inference and enables ONNX artifacts when the `onnx` exporter package is present; a torch fallback is used without ONNX Runtime. See the wheel's own licence/notice files for bundled components (not read in the audit) |
 | openpyxl | 3.1.5 | MIT | Table training worker only (`web/requirements-autolabel.txt`; added 2026-11-19): the `tabular-sklearn` backend needs it to read .xlsx workbooks through pandas; CSV tables and every other backend run without it. Its one transitive `et-xmlfile` is listed below |
 | et-xmlfile | 2.0.0 | MIT | Transitive of `openpyxl` (added 2026-11-19); used only for writing Excel files, which Athena never does at runtime |
 | packaging | 26.3 | Apache-2.0 OR BSD-2-Clause |  |

@@ -20,14 +20,12 @@ transformers==5.24.0
 # docs/LICENSE_AUDIT.md before shipping.
 scipy==1.18.1
 
-# Audio classification backend ("audio-wav-cnn", projects/training/audio_wav.py; added 2026-11-19). Needs nothing
-# beyond the four pins above (torch, numpy) except ONE OPTIONAL package: onnxruntime. With it installed the trained
-# clip classifier is exported to an ONNX graph and predictions run through onnxruntime's CPUExecutionProvider;
-# without it the backend saves a torch state-dict artifact and predicts through torch (the tests cover both paths;
-# the real separable-frequency training run used the venv that has it). Not needed: librosa (checked — the mel
-# spectrogram is computed with numpy directly), soundfile (WAV validation is stdlib `wave` in the web process).
-# Licence: MIT. Version shown is the one the ML venv that ran the audio tests had. Listed in docs/LICENSE_AUDIT.md
-# (addendum 2026-11-19; the binary wheel's bundled notices were not read there).
+# Audio classification backend ("audio-wav-cnn", projects/training/audio_wav.py; added 2026-11-19).
+# onnxruntime enables ONNX inference; PyTorch's ONNX exporter also needs the `onnx` package.
+# Without onnxruntime, the backend saves a torch state-dict artifact and predicts through torch.
+# Not needed: librosa (mel features use numpy directly), soundfile (WAV validation uses stdlib `wave`).
+# Licences: onnx Apache-2.0; onnxruntime MIT. See docs/LICENSE_AUDIT.md.
+onnx==1.20.1
 onnxruntime==1.32.0
 
 # Handwriting OCR backend ("ocr-trocr", projects/training/ocr_trocr.py; added 2026-11-19). Runs on the pins above
