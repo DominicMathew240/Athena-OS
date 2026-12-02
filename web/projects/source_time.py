@@ -354,10 +354,17 @@ def build_timeline(
         )
 
     sessions: list[Session] = []
-    for packet in ordered:
+    for packet_index, packet in enumerate(ordered):
         position = packet["container_position"]
         pts = packet["pts"]
         duration = packet["duration"] or fallback_duration
+        # Packet durations can reflect decode order, not presentation order
+        # (notably with B-frames). A displayed frame cannot extend beyond the
+        # next distinct presentation timestamp, even if its packet says so.
+        if packet_index + 1 < len(ordered):
+            until_next = ordered[packet_index + 1]["pts"] - pts
+            if until_next > 0:
+                duration = min(duration, until_next)
         wall_clock = (
             (captured_at + timedelta(seconds=pts)).isoformat() if captured_at is not None else None
         )

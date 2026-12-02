@@ -65,12 +65,36 @@ const seed = JSON.parse(process.env.SEED_JSON);
     }
     await page.waitForFunction(id => [...document.querySelector('#training-frame-example').options].some(option => option.value === id), seed.negative);
     await page.locator('#training-frame-example').selectOption(seed.positive);
+    // Hold the old example's response while the reviewer changes selection.
+    let releasePositive, positiveRequested;
+    const requested = new Promise(resolve => { positiveRequested = resolve; });
+    const release = new Promise(resolve => { releasePositive = resolve; });
+    const frameUrl = `**/api/operations/${seed.operation}/training-frames`;
+    await page.route(frameUrl, async route => {
+      const request = route.request();
+      if (request.method() === 'POST' && request.postDataJSON()?.example_id === seed.positive) {
+        const response = await route.fetch();
+        positiveRequested();
+        await release;
+        await route.fulfill({response});
+      } else {
+        await route.continue();
+      }
+    });
     await page.locator('#training-frame-extract').click();
-    await page.locator('#training-frame-boxes li').waitFor();
+    await requested;
     await page.locator('#training-frame-example').selectOption(seed.negative);
+    const positiveResponse = page.waitForResponse(response => response.url().endsWith(`/api/operations/${seed.operation}/training-frames`) && response.request().method() === 'POST');
+    releasePositive();
+    await positiveResponse;
+    await page.waitForFunction(() => !document.querySelector('#training-frame-extract').disabled);
+    assert.equal(await page.locator('#training-frame-empty').isDisabled(), true, 'A stale extraction must not enable review of the previous example');
+    assert.equal(await page.locator('#training-frame-boxes li').count(), 0);
+    await page.unroute(frameUrl);
     await page.locator('#training-frame-extract').click();
     await page.waitForFunction(() => document.querySelector('#training-frame-image').naturalWidth > 0 && !document.querySelector('#training-frame-empty').disabled);
     await page.locator('#training-frame-empty').click();
+    assert.equal(await page.locator('#training-frame-error').textContent(), '', 'Reviewed-empty action must not reject the selected frame');
     await page.getByText('Reviewed empty. This explicit negative frame can be included in training.').waitFor();
     frames = await readFrames();
     const negative = frames.find(item => item.example_id === seed.negative);

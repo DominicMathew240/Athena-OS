@@ -28,6 +28,7 @@
   let startPoint = null;
   let draftBox = null;
   let sequence = 0;
+  let selectionSequence = 0;
 
   function el(tag, text, attrs = {}) {
     const node = document.createElement(tag);
@@ -39,6 +40,7 @@
   function setError(message = "") { error.textContent = message; }
   function setStatus(message = "") { status.textContent = message; }
   function active(op) { return op && operationId === op; }
+  function activeSelection(op, token) { return active(op) && token === selectionSequence; }
 
   function draw() {
     if (!frame || !image.complete || !image.naturalWidth) return;
@@ -84,6 +86,8 @@
   function setFrame(next) {
     frame = next;
     if (!frame) {
+      startPoint = null;
+      draftBox = null;
       image.removeAttribute("src");
       image.hidden = true;
       canvas.hidden = true;
@@ -105,12 +109,13 @@
     setStatus(`Frame at ${frame.time_pts.toFixed(3)} seconds · session ${frame.session} · ${frame.width} × ${frame.height} pixels · ${frame.status === "verified" ? "reviewed" : "needs review"}.`);
   }
 
-  async function loadExamples(op, token) {
+  async function loadExamples(op, token, selectionToken = selectionSequence) {
     const [pending, verified] = await Promise.all([
       api(`/api/operations/${op}/learning-examples?status=candidate`),
       api(`/api/operations/${op}/learning-examples?status=verified`)
     ]);
-    if (token !== sequence || !active(op)) return;
+    if (token !== sequence || !activeSelection(op, selectionToken)) return;
+    const selectedId = exampleSelect.value;
     examples = [...(pending.examples || []), ...(verified.examples || [])]
       .filter(item => item.recording_id)
       .sort((a, b) => a.time_pts - b.time_pts || a.id.localeCompare(b.id));
@@ -119,6 +124,7 @@
       const option = el("option", `${item.polarity === "negative" ? "Negative" : "Example"} · ${item.source_label} · ${Number(item.time_pts).toFixed(3)}s · ${item.status}`, { value: item.id });
       exampleSelect.append(option);
     });
+    if (examples.some(item => item.id === selectedId)) exampleSelect.value = selectedId;
     exampleSelect.disabled = !examples.length;
     extractButton.disabled = !examples.length;
     if (!examples.length) setStatus("No recording-linked examples yet. Add or capture one in the review queue first.");
@@ -128,6 +134,7 @@
     const op = nextOperationId || null;
     operationId = op;
     const token = ++sequence;
+    const selectionToken = ++selectionSequence;
     frame = null;
     section.hidden = !op;
     setError("");
@@ -137,7 +144,7 @@
     try {
       await loadExamples(op, token);
       const response = await api(`/api/operations/${op}/training-frames`);
-      if (token !== sequence || !active(op)) return;
+      if (token !== sequence || !activeSelection(op, selectionToken)) return;
       if (response.frames?.length) {
         const selected = exampleSelect.value || response.frames[0].example_id;
         const optionExists = [...exampleSelect.options].some(option => option.value === selected);
@@ -153,6 +160,7 @@
   }
 
   exampleSelect.addEventListener("change", () => {
+    ++selectionSequence;
     const selected = examples.find(item => item.id === exampleSelect.value);
     setFrame(null);
     if (selected) setStatus(`${selected.source_label} · ${Number(selected.time_pts).toFixed(3)} seconds · recording ${selected.recording_sha256.slice(0, 12)}…`);
@@ -160,6 +168,8 @@
 
   extractButton.addEventListener("click", async () => {
     const op = operationId;
+    const operationToken = sequence;
+    const selectionToken = selectionSequence;
     const selectedId = exampleSelect.value;
     if (!op || !selectedId) return;
     setError("");
@@ -168,13 +178,13 @@
       const result = await api(`/api/operations/${op}/training-frames`, {
         method: "POST", json: { example_id: selectedId }
       });
-      if (!active(op)) return;
+      if (!activeSelection(op, selectionToken)) return;
       setFrame(result.frame);
       setStatus(result.created ? "Source frame extracted and saved privately." : "Loaded the saved frame for this example.");
     } catch (problem) {
-      setError(problem.message || "Could not extract this source frame.");
+      if (activeSelection(op, selectionToken)) setError(problem.message || "Could not extract this source frame.");
     } finally {
-      if (active(op)) extractButton.disabled = !examples.length;
+      if (active(op) && operationToken === sequence) extractButton.disabled = !examples.length;
     }
   });
 
@@ -216,6 +226,7 @@
 
   saveButton.addEventListener("click", async () => {
     const op = operationId;
+    const selectionToken = selectionSequence;
     if (!active(op) || !frame) return;
     saveButton.disabled = true;
     setError("");
@@ -223,15 +234,16 @@
       const response = await api(`/api/operation-training-frames/${frame.id}/annotations`, {
         method: "POST", json: { boxes: frame.boxes }
       });
-      if (!active(op)) return;
+      if (!activeSelection(op, selectionToken)) return;
       setFrame(response.frame);
       setStatus("Boxes saved. A reviewer must verify this frame before it can be used for training.");
-    } catch (problem) { setError(problem.message || "Could not save these boxes."); }
-    finally { saveButton.disabled = !frame; }
+    } catch (problem) { if (activeSelection(op, selectionToken)) setError(problem.message || "Could not save these boxes."); }
+    finally { if (activeSelection(op, selectionToken)) saveButton.disabled = !frame; }
   });
 
   verifyButton.addEventListener("click", async () => {
     const op = operationId;
+    const selectionToken = selectionSequence;
     if (!active(op) || !frame) return;
     verifyButton.disabled = true;
     setError("");
@@ -239,20 +251,22 @@
       const saved = await api(`/api/operation-training-frames/${frame.id}/annotations`, {
         method: "POST", json: { boxes: frame.boxes }
       });
+      if (!activeSelection(op, selectionToken)) return;
       frame = saved.frame;
       const response = await api(`/api/operation-training-frames/${frame.id}/review`, {
         method: "POST", json: { status: "verified" }
       });
-      if (!active(op)) return;
+      if (!activeSelection(op, selectionToken)) return;
       setFrame(response.frame);
       setStatus("Frame and boxes verified. They are now eligible for frozen training data.");
       await loadExamples(op, sequence);
-    } catch (problem) { setError(problem.message || "Could not verify this frame."); }
-    finally { verifyButton.disabled = !frame; }
+    } catch (problem) { if (activeSelection(op, selectionToken)) setError(problem.message || "Could not verify this frame."); }
+    finally { if (activeSelection(op, selectionToken)) verifyButton.disabled = !frame; }
   });
 
   emptyButton.addEventListener("click", async () => {
     const op = operationId;
+    const selectionToken = selectionSequence;
     if (!active(op) || !frame) return;
     if (frame.boxes.length) {
       setError("Remove the boxes first. Only then can you confirm this frame is empty.");
@@ -264,12 +278,12 @@
       const response = await api(`/api/operation-training-frames/${frame.id}/review`, {
         method: "POST", json: { status: "verified", verified_empty: true }
       });
-      if (!active(op)) return;
+      if (!activeSelection(op, selectionToken)) return;
       setFrame(response.frame);
       setStatus("Reviewed empty. This explicit negative frame can be included in training.");
       await loadExamples(op, sequence);
-    } catch (problem) { setError(problem.message || "Could not confirm this frame is empty."); }
-    finally { emptyButton.disabled = !frame; }
+    } catch (problem) { if (activeSelection(op, selectionToken)) setError(problem.message || "Could not confirm this frame is empty."); }
+    finally { if (activeSelection(op, selectionToken)) emptyButton.disabled = !frame; }
   });
 
   document.addEventListener("athena:draft-shown", event => loadOperation(event.detail?.operation_id));

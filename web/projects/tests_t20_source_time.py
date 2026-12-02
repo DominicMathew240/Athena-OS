@@ -20,6 +20,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 from unittest import skipUnless
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -176,6 +177,38 @@ class ThreeClocksTests(SourceTimeBase):
         self.assertEqual(timeline.late_frames, [])
         self.assertEqual(timeline.gaps, [])
         self.assertEqual(timeline.jitter_count, 0)
+
+    def test_reordered_packet_duration_does_not_discard_presentation_frames(self):
+        recording = self.store_recording(make_clip(self.tmp, seconds=1))
+        # Some muxers attach a decode-order duration spanning a gap to a later
+        # presentation-order packet. The following frame still exists.
+        packets = [
+            {"container_position": 0, "pts": 0.0, "duration": 0.2},
+            {"container_position": 1, "pts": 0.2, "duration": 0.2},
+            {"container_position": 2, "pts": 1.4, "duration": 1.2},
+            {"container_position": 3, "pts": 1.6, "duration": 0.2},
+            {"container_position": 4, "pts": 1.8, "duration": 0.2},
+        ]
+        with patch("projects.source_time._probe_packets", return_value=packets):
+            timeline = build_timeline(recording, gap_threshold_seconds=0.5)
+        self.assertEqual([frame.pts for frame in timeline.frames], [0.0, 0.2, 1.4, 1.6, 1.8])
+        self.assertAlmostEqual(timeline.frames[2].duration, 0.2)
+        self.assertEqual(timeline.late_frames, [])
+        self.assertEqual(len(timeline.gaps), 1)
+        self.assertAlmostEqual(timeline.gaps[0].length_seconds, 1.0)
+
+    def test_duplicate_pts_remains_reported_as_late(self):
+        recording = self.store_recording(make_clip(self.tmp, seconds=1))
+        packets = [
+            {"container_position": 0, "pts": 0.0, "duration": 0.2},
+            {"container_position": 1, "pts": 0.0, "duration": 0.2},
+            {"container_position": 2, "pts": 0.2, "duration": 0.2},
+        ]
+        with patch("projects.source_time._probe_packets", return_value=packets):
+            timeline = build_timeline(recording)
+        self.assertEqual([frame.pts for frame in timeline.frames], [0.0, 0.2])
+        self.assertEqual(len(timeline.late_frames), 1)
+        self.assertEqual(timeline.late_frames[0]["container_position"], 1)
 
     def test_wall_clock_mapping_comes_from_capture_time_plus_pts(self):
         body = make_clip(self.tmp, seconds=1, creation_time="2026-11-01T09:30:00Z")
