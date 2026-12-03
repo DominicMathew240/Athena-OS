@@ -45,7 +45,10 @@ const NAV = [
 
 export function ConsoleShell({ children, mode = "live", activeShot = "home", onSelectShot }) {
   const shot = SHOTS.find((s) => s.id === activeShot) || SHOTS[0];
-  const showPreviewSidebar = mode === "live";
+  // Never draw a decorative sidebar on the marketing page: live demo content is
+  // synthetic, and gallery shots already include the real console rail. Chrome +
+  // content only keeps the hero dense and avoids empty side columns.
+  const showPreviewSidebar = false;
 
   return (
     <div className="lp-console" data-testid="landing-console-shell" data-mode={mode}>

@@ -9,7 +9,7 @@ The format is based on Keep a Changelog. Product version source of truth on `mai
 ### Added
 
 - Open-source **interest registration** form (`#interest`) with local ledger, optional FormSubmit/Formspree endpoint, copy note, and export.
-- **Console shell** around the hero synthetic demo only (dark sidebar, window chrome, version chip).
+- **Console shell** window chrome around the hero synthetic demo and the real-screenshot gallery (version chip, localhost bar).
 - **Console gallery** with real 1440×900 smoke-seed screenshots (Home, New inspection, Custom detectors, Operator check). Gallery chrome is window bar + tabs only — screenshots already include the real sidebar.
 - On-page **Latest development** section driven by `site.changelog`.
 - Release **v1.12.1** in nav, hero, console chrome, footer, meta, and JSON-LD `softwareVersion`.
@@ -19,11 +19,13 @@ The format is based on Keep a Changelog. Product version source of truth on `mai
 - Primary CTAs point to interest / console / docs instead of implying a live app or GitHub “get the code” path.
 - Hero demo label is **Synthetic example** (not “live”).
 - FAQ includes how to register interest and states current release 1.12.1.
+- **Denser layout:** tighter hero/section/final padding, shorter hero copy, 16:10 demo frame, two-column hero kept until 900px, marketing chrome never draws a decorative sidebar (avoids empty side rails and nested dashboards).
 
 ### Fixed
 
 - Landing README no longer claims primary CTAs go to the GitHub repository (SEO gate forbids that in `dist/`).
 - Console gallery no longer nests a fake sidebar around full console screenshots (dashboard-inside-dashboard).
+- Hero no longer leaves a tall empty industrial band beside a short copy column.
 
 ## Product releases mirrored on the page
 

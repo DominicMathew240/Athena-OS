@@ -481,10 +481,10 @@ export default function App() {
                 Train AI on <em>all</em> your data.
               </h1>
               <p className="lp-lead">
-                Show Athena photos, sound recordings, handwritten logs, Excel spreadsheets, shift notes, or sensor readings — and get clear, everyday answers your whole team can use.
+                Photos, audio, handwriting, spreadsheets, notes, and sensors — one self-hosted console with plain-language answers a person still signs off.
               </p>
               <p className="lp-lead-note">
-                Check photos or short 6-frame video clips today (not a live people counter). The interface below mirrors the real self-hosted console shell. Everything can run on your own computer, and a person always makes the final call.
+                Photo and short-clip checks today (not live people counting). Window chrome below is marketing chrome; gallery shots are the real console.
               </p>
               <div className="lp-cta-row">
                 <a className="lp-btn lp-btn--primary lp-btn--lg" href="#interest" data-testid="landing-hero-cta-button">
@@ -497,9 +497,10 @@ export default function App() {
                 </a>
               </div>
               <ul className="lp-proof" aria-label="At a glance">
-                <li><Icon name="layers" size={16} /><strong>6 data types</strong> in one simple tool</li>
-                <li><Icon name="cpu" size={16} />Works offline on your PC or server</li>
-                <li><Icon name="server" size={16} />Free &amp; open source · v{site.releaseVersion}</li>
+                <li><Icon name="layers" size={16} /><strong>6 data types</strong> · one console</li>
+                <li><Icon name="cpu" size={16} />Self-host · offline capable</li>
+                <li><Icon name="server" size={16} />Apache-2.0 · v{site.releaseVersion}</li>
+                <li><Icon name="check" size={16} />Human review gate</li>
               </ul>
             </div>
             <Demo />
