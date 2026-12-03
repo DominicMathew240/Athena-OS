@@ -40,6 +40,7 @@ const graph = {
       url: siteUrl,
       description: site.definition,
       featureList: site.features,
+      softwareVersion: site.releaseVersion,
       author: { "@id": founderId },
       isRelatedTo: [{ "@id": inspecId }, { "@id": `${siteUrl}#athena-vision` }],
     },

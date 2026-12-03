@@ -4,6 +4,9 @@ import { SCENE_ORDER, SCENES } from "./scenes.js";
 import site from "./content/site.json";
 import { MultimodalStudio } from "./MultimodalStudio.jsx";
 import { DocsSection } from "./DocsSection.jsx";
+import { InterestForm } from "./InterestForm.jsx";
+import { ConsoleShell, ConsoleGallery } from "./ConsoleShell.jsx";
+import { ChangelogSection } from "./ChangelogSection.jsx";
 import { HandwritingInkGraphic, RealAudioWaveform, SpectrogramGraphic } from "./ModalityGraphics.jsx";
 import pipe from "./assets/landing/pipe-corrosion.jpg";
 import parking from "./assets/landing/parking-aerial.jpg";
@@ -176,115 +179,117 @@ function Demo() {
   };
 
   return (
-    <div className="lp-demo" data-testid="landing-hero-demo">
-      <div className="lp-demo-bar">
-        <span className="lp-demo-badge">LIVE EXAMPLE</span>
-        <div className="lp-demo-tabs" role="tablist" aria-label="Example checks across data types">
-          {SCENE_ORDER.map((key, idx) => (
-            <button
-              key={key}
-              ref={(el) => { tabRefs.current[key] = el; }}
-              type="button"
-              role="tab"
-              aria-selected={current === key}
-              tabIndex={current === key ? 0 : -1}
-              data-testid={`landing-demo-tab-${key}`}
-              onClick={() => select(key, false)}
-              onKeyDown={(ev) => onDemoKeyDown(ev, idx)}
-            >
-              {labels[key]}
-            </button>
-          ))}
+    <ConsoleShell mode="live">
+      <div className="lp-demo" data-testid="landing-hero-demo">
+        <div className="lp-demo-bar">
+          <span className="lp-demo-badge">Synthetic example</span>
+          <div className="lp-demo-tabs" role="tablist" aria-label="Example checks across data types">
+            {SCENE_ORDER.map((key, idx) => (
+              <button
+                key={key}
+                ref={(el) => { tabRefs.current[key] = el; }}
+                type="button"
+                role="tab"
+                aria-selected={current === key}
+                tabIndex={current === key ? 0 : -1}
+                data-testid={`landing-demo-tab-${key}`}
+                onClick={() => select(key, false)}
+                onKeyDown={(ev) => onDemoKeyDown(ev, idx)}
+              >
+                {labels[key]}
+              </button>
+            ))}
+          </div>
+          <span className="lp-demo-live">Preview</span>
         </div>
-        <span className="lp-demo-live">PREVIEW</span>
-      </div>
 
-      <div className="lp-demo-stage">
-        <div className={`lp-demo-frame lp-demo-frame--${shown.kind || "photo"}`} data-swap={swapping}>
-          {shown.kind === "audio" ? (
-            <div className="lp-hero-modality">
-              <div className="lp-hero-mod-head">
-                <span>pump-bearing-line4.wav · 4.2s recording</span>
-                <code>Pump 04</code>
+        <div className="lp-demo-stage">
+          <div className={`lp-demo-frame lp-demo-frame--${shown.kind || "photo"}`} data-swap={swapping}>
+            {shown.kind === "audio" ? (
+              <div className="lp-hero-modality">
+                <div className="lp-hero-mod-head">
+                  <span>pump-bearing-line4.wav · 4.2s recording</span>
+                  <code>Pump 04</code>
+                </div>
+                <RealAudioWaveform variant={shown.variants?.[activeFinding] || "fault"} />
+                <SpectrogramGraphic variant={shown.variants?.[activeFinding] || "fault"} />
               </div>
-              <RealAudioWaveform variant={shown.variants?.[activeFinding] || "fault"} />
-              <SpectrogramGraphic variant={shown.variants?.[activeFinding] || "fault"} />
-            </div>
-          ) : shown.kind === "ocr" ? (
-            <div className="lp-hero-modality lp-hero-modality--ocr">
-              <div className="lp-hero-mod-head">
-                <span>maintenance-log-408B.png · Scanned lines</span>
-                <code>Logbook</code>
+            ) : shown.kind === "ocr" ? (
+              <div className="lp-hero-modality lp-hero-modality--ocr">
+                <div className="lp-hero-mod-head">
+                  <span>maintenance-log-408B.png · Scanned lines</span>
+                  <code>Logbook</code>
+                </div>
+                <div className="lp-hero-ocr-stack">
+                  {[0, 1, 2].map((idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      className="lp-hero-ocr-item"
+                      aria-pressed={activeFinding === idx}
+                      onClick={() => { setAuto(false); setActiveFinding(idx); }}
+                    >
+                      <HandwritingInkGraphic variant={idx} />
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="lp-hero-ocr-stack">
-                {[0, 1, 2].map((idx) => (
+            ) : (
+              <>
+                <img src={shown.img} alt={shown.alt} width={1400} height={933} />
+                {(shown.boxes || []).map(([x, y, w, h, sev], i) => (
                   <button
-                    key={idx}
+                    key={`${current}-${i}`}
                     type="button"
-                    className="lp-hero-ocr-item"
-                    aria-pressed={activeFinding === idx}
-                    onClick={() => { setAuto(false); setActiveFinding(idx); }}
+                    className="lp-dbox"
+                    data-sev={sev}
+                    data-active={activeFinding === i}
+                    style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}
+                    onClick={() => { setAuto(false); setActiveFinding(i); }}
+                    aria-label={`Highlight finding ${i + 1}: ${shown.items[i]?.[1] || ""}`}
                   >
-                    <HandwritingInkGraphic variant={idx} />
+                    <i>{i + 1}</i>
                   </button>
                 ))}
-              </div>
-            </div>
-          ) : (
-            <>
-              <img src={shown.img} alt={shown.alt} width={1400} height={933} />
-              {(shown.boxes || []).map(([x, y, w, h, sev], i) => (
-                <button
-                  key={`${current}-${i}`}
-                  type="button"
-                  className="lp-dbox"
-                  data-sev={sev}
-                  data-active={activeFinding === i}
-                  style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}
-                  onClick={() => { setAuto(false); setActiveFinding(i); }}
-                  aria-label={`Highlight finding ${i + 1}: ${shown.items[i]?.[1] || ""}`}
-                >
-                  <i>{i + 1}</i>
-                </button>
-              ))}
-            </>
-          )}
-        </div>
+              </>
+            )}
+          </div>
 
-        <div className="lp-report" data-swap={swapping} aria-live="polite">
-          <div className="lp-report-top">
-            <span className="lp-verdict" data-v={shown.v}>{shown.word}</span>
-            <span className="lp-report-gate">Computer opinion · person decides</span>
+          <div className="lp-report" data-swap={swapping} aria-live="polite">
+            <div className="lp-report-top">
+              <span className="lp-verdict" data-v={shown.v}>{shown.word}</span>
+              <span className="lp-report-gate">Computer opinion · person decides</span>
+            </div>
+            <p className="lp-report-q">{shown.q}</p>
+            <p className="lp-report-h">{shown.h}</p>
+            <div className="lp-report-counts">
+              {shown.counts.map(([value, label]) => (
+                <div key={label}>
+                  <b>{value}</b>
+                  <span>{label}</span>
+                </div>
+              ))}
+            </div>
+            <ol className="lp-report-list">
+              {shown.items.map(([sev, text, tag], i) => (
+                <li key={text} data-sev={sev} data-active={activeFinding === i}>
+                  <button
+                    type="button"
+                    className="lp-finding-btn"
+                    onClick={() => { setAuto(false); setActiveFinding(i); }}
+                    aria-pressed={activeFinding === i}
+                  >
+                    <b>{i + 1}</b>
+                    <span>{text}</span>
+                    <code>{tag}</code>
+                  </button>
+                </li>
+              ))}
+            </ol>
           </div>
-          <p className="lp-report-q">{shown.q}</p>
-          <p className="lp-report-h">{shown.h}</p>
-          <div className="lp-report-counts">
-            {shown.counts.map(([value, label]) => (
-              <div key={label}>
-                <b>{value}</b>
-                <span>{label}</span>
-              </div>
-            ))}
-          </div>
-          <ol className="lp-report-list">
-            {shown.items.map(([sev, text, tag], i) => (
-              <li key={text} data-sev={sev} data-active={activeFinding === i}>
-                <button
-                  type="button"
-                  className="lp-finding-btn"
-                  onClick={() => { setAuto(false); setActiveFinding(i); }}
-                  aria-pressed={activeFinding === i}
-                >
-                  <b>{i + 1}</b>
-                  <span>{text}</span>
-                  <code>{tag}</code>
-                </button>
-              </li>
-            ))}
-          </ol>
         </div>
       </div>
-    </div>
+    </ConsoleShell>
   );
 }
 
@@ -438,25 +443,29 @@ export default function App() {
               <Icon name="menu" size={20} />
             </button>
             <ul className="lp-links" id="lp-links" ref={navLinksRef}>
+              <li><a href="#console" data-testid="landing-nav-console" onClick={closeMenu}>Console</a></li>
               <li><a href="#use-cases" data-testid="landing-nav-use-cases" onClick={closeMenu}>Use cases</a></li>
               <li><a href="#how" data-testid="landing-nav-how" onClick={closeMenu}>How it works</a></li>
               <li><a href="#teach-workflow" data-testid="landing-nav-teach" onClick={closeMenu}>Studio</a></li>
-              <li><a href="#roadmap" data-testid="landing-nav-roadmap" onClick={closeMenu}>Site &amp; Edge</a></li>
+              <li><a href="#changelog" data-testid="landing-nav-changelog" onClick={closeMenu}>Changelog</a></li>
               <li><a href="#docs" data-testid="landing-nav-docs" onClick={closeMenu}>Guide</a></li>
-              <li><a href="#founder" onClick={closeMenu}>Founder</a></li>
+              <li><a href="#interest" data-testid="landing-nav-interest" onClick={closeMenu}>Interest</a></li>
               <li><a href="#faq" onClick={closeMenu}>FAQ</a></li>
               <li className="lp-links-cta">
-                <a className="lp-btn lp-btn--outline lp-btn--sm" href="#docs" onClick={closeMenu}>Quick Guide</a>
+                <a className="lp-btn lp-btn--outline lp-btn--sm" href="#interest" onClick={closeMenu}>Register interest</a>
               </li>
             </ul>
           </nav>
           <div className="lp-nav-cta">
             <ThemeToggle />
-            <a className="lp-btn lp-btn--outline" href="#docs" data-testid="landing-docs-button">Guide</a>
-            <PortfolioButton className="lp-btn lp-btn--primary" testId="landing-nav-cta-button">
-              Visit portfolio
+            <span className="lp-nav-version" data-testid="landing-nav-version" title="Product release on main">
+              v{site.releaseVersion}
+            </span>
+            <a className="lp-btn lp-btn--outline" href="#interest" data-testid="landing-docs-button">Interest</a>
+            <a className="lp-btn lp-btn--primary" href="#interest" data-testid="landing-nav-cta-button">
+              Count me in
               <Icon name="arrow" size={16} />
-            </PortfolioButton>
+            </a>
           </div>
         </div>
       </header>
@@ -465,8 +474,8 @@ export default function App() {
         <section className="lp-hero" aria-labelledby="hero-title">
           <div className="lp-container lp-hero-grid">
             <div className="lp-hero-copy">
-              <p className="lp-kicker" data-testid="landing-positioning-kicker">
-                Athena OS · No coding or technical background required.
+              <p className="lp-version-pill" data-testid="landing-positioning-kicker">
+                Open source · release <strong>v{site.releaseVersion}</strong> · no coding required
               </p>
               <h1 className="lp-h1" id="hero-title" data-testid="landing-hero-title">
                 Train AI on <em>all</em> your data.
@@ -475,22 +484,22 @@ export default function App() {
                 Show Athena photos, sound recordings, handwritten logs, Excel spreadsheets, shift notes, or sensor readings — and get clear, everyday answers your whole team can use.
               </p>
               <p className="lp-lead-note">
-                Check photos or short 6-frame video clips today (not a live people counter). Everything can run right on your own computer, and a person always makes the final call.
+                Check photos or short 6-frame video clips today (not a live people counter). The interface below mirrors the real self-hosted console shell. Everything can run on your own computer, and a person always makes the final call.
               </p>
               <div className="lp-cta-row">
-                <a className="lp-btn lp-btn--primary lp-btn--lg" href="#teach-workflow" data-testid="landing-hero-cta-button">
-                  See how it works
+                <a className="lp-btn lp-btn--primary lp-btn--lg" href="#interest" data-testid="landing-hero-cta-button">
+                  Register open-source interest
                   <Icon name="arrow" size={18} />
                 </a>
-                <a className="lp-btn lp-btn--line lp-btn--lg" href="#roadmap" data-testid="landing-hero-secondary-button">
-                  Combined site checks
+                <a className="lp-btn lp-btn--line lp-btn--lg" href="#console" data-testid="landing-hero-secondary-button">
+                  See the real console
                   <Icon name="arrow" size={16} />
                 </a>
               </div>
               <ul className="lp-proof" aria-label="At a glance">
                 <li><Icon name="layers" size={16} /><strong>6 data types</strong> in one simple tool</li>
                 <li><Icon name="cpu" size={16} />Works offline on your PC or server</li>
-                <li><Icon name="server" size={16} />Free &amp; open source</li>
+                <li><Icon name="server" size={16} />Free &amp; open source · v{site.releaseVersion}</li>
               </ul>
             </div>
             <Demo />
@@ -503,6 +512,8 @@ export default function App() {
             {TICKER.map((item) => (<span key={`${item}-dup`} aria-hidden="true">{item}</span>))}
           </div>
         </div>
+
+        <ConsoleGallery />
 
         <section className="lp-section lp-why" aria-labelledby="why-title">
           <div className="lp-container">
@@ -631,7 +642,9 @@ export default function App() {
         </section>
 
         <MultimodalStudio portfolioUrl={PORTFOLIO} />
+        <ChangelogSection />
         <DocsSection />
+        <InterestForm />
 
         <section className="lp-section lp-ai" id="your-ai" aria-labelledby="ai-title">
           <div className="lp-container lp-ai-grid">
@@ -715,12 +728,24 @@ export default function App() {
         <section className="lp-final" aria-labelledby="final-title">
           <div className="lp-container lp-final-inner lp-reveal">
             <h2 className="lp-h2" id="final-title">Teach AI what matters to your world.</h2>
-            <p className="lp-sub">Explore the portfolio, models, and open-source multimodal platform docs.</p>
+            <p className="lp-sub">
+              Current product release <strong>v{site.releaseVersion}</strong>. Register interest so we know who wants the open-source toolkit, or read the guide.
+            </p>
             <div className="lp-cta-row">
-              <PortfolioButton className="lp-btn lp-btn--primary lp-btn--lg" testId="landing-final-cta-button">Visit the portfolio<Icon name="arrow" size={18} /></PortfolioButton>
-              <a className="lp-btn lp-btn--line lp-btn--lg" href="#docs" data-testid="landing-final-docs">Read the docs<Icon name="arrow" size={16} /></a>
+              <a className="lp-btn lp-btn--primary lp-btn--lg" href="#interest" data-testid="landing-final-cta-button">
+                Register interest
+                <Icon name="arrow" size={18} />
+              </a>
+              <a className="lp-btn lp-btn--line lp-btn--lg" href="#docs" data-testid="landing-final-docs">
+                Read the docs
+                <Icon name="arrow" size={16} />
+              </a>
+              <PortfolioButton className="lp-btn lp-btn--outline lp-btn--lg" testId="landing-final-portfolio">
+                Visit the portfolio
+                <Icon name="arrow" size={16} />
+              </PortfolioButton>
             </div>
-            <p className="lp-fine">Apache-2.0. Self-hosted workspace; no Athena cloud required.</p>
+            <p className="lp-fine">Apache-2.0. Self-hosted workspace; no Athena cloud required. Marketing page only — not a live app.</p>
           </div>
         </section>
       </main>
@@ -729,7 +754,7 @@ export default function App() {
         <div className="lp-container lp-foot-inner">
           <Brand />
           <p>
-            Open-source multimodal AI training &amp; inspection platform. Built by{" "}
+            Open-source multimodal AI training &amp; inspection platform · v{site.releaseVersion}. Built by{" "}
             <a href={site.founder.url}>{site.founder.name}</a>. The solar inspection product is{" "}
             <a href={site.inspecTher.url}>{site.inspecTher.name}</a>. Code under Apache-2.0.
           </p>

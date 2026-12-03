@@ -1,14 +1,72 @@
 {
   "siteUrl": "https://dominicmathew240.github.io/Athena-OS",
   "name": "Athena OS",
+  "releaseVersion": "1.12.1",
   "headline": "Train AI on all your data.",
   "definition": "Athena OS is an open-source, self-hosted no-code AI training and visual inspection platform across photos, video, audio, handwriting, documents, signals, and spreadsheets. Apache-2.0.",
-  "description": "Train AI on all your data: photos, audio, handwriting, documents, signals, and spreadsheets. Self-hosted, no-code, Apache-2.0.",
+  "description": "Train AI on all your data: photos, audio, handwriting, documents, signals, and spreadsheets. Self-hosted, no-code, Apache-2.0. Current release 1.12.1.",
   "features": [
     "No-code AI setup across Photos, Sounds, Handwriting, Spreadsheets, Text notes, and Sensors",
     "Ask plain-language questions on photos or 6-frame video clips with counts and marked regions",
     "Step-by-step guided workflow from sample upload to accuracy check and real-world review",
-    "Built-in private Qwen AI by default, or connect your own cloud or local AI"
+    "Built-in private Qwen AI by default, or connect your own cloud or local AI",
+    "Local digital twin model preview and recorded-video operations drafts (v1.12.x)"
+  ],
+  "interest": {
+    "heading": "Register interest in the open-source project",
+    "lead": "Tell us if you would use Athena OS. Each registration helps prioritise the roadmap. No account is created and nothing is billed.",
+    "privacy": "We only use these details to count interest and reply if you ask. No marketing list is built from this form.",
+    "endpoint": "",
+    "roles": [
+      "Plant / field operator",
+      "Maintenance or reliability lead",
+      "Safety or quality lead",
+      "ML engineer or data scientist",
+      "System integrator",
+      "Researcher / student",
+      "Other"
+    ],
+    "useCases": [
+      "Photo or short-clip inspection",
+      "Custom detector training",
+      "Audio / motor sound checks",
+      "Handwriting or log OCR",
+      "Spreadsheets or sensor sorting",
+      "People counting / operations",
+      "Self-host or edge deployment",
+      "Just exploring open source"
+    ]
+  },
+  "changelog": [
+    {
+      "version": "1.12.1",
+      "date": "2026-12-03",
+      "title": "Frame timing and review selection",
+      "items": [
+        "Preserve presentation frames when packet durations overlap",
+        "Ignore stale training-frame review responses",
+        "Landing page shows the live console shell, version badge, and open-source interest form"
+      ]
+    },
+    {
+      "version": "1.12.0",
+      "date": "2026-12-02",
+      "title": "Local digital twin preview",
+      "items": [
+        "Rotatable illustrative scene and browser-local self-contained GLB/glTF viewer",
+        "Theme-aware training-frame fixes and browser coverage",
+        "No connected telemetry or equipment mapping; models are not persisted"
+      ]
+    },
+    {
+      "version": "1.11.3",
+      "date": "2026-12-01",
+      "title": "Landing contrast and audio export",
+      "items": [
+        "Primary-button and selected-example text contrast on the public landing page",
+        "Audio training export corrections"
+      ]
+    }
   ],
   "founder": {
     "name": "Ts. Dominic Mathew",
@@ -31,7 +89,7 @@
   "faq": [
     {
       "q": "What is Athena OS?",
-      "a": "Athena OS is an open-source, self-hosted AI training and inspection platform. Today you can inspect photos or 6-frame clips in plain words and train custom models across images, audio clips, handwriting, spreadsheets, text, and sensor signals — with multi-sensor fusion and edge deployment designed to run right on your site."
+      "a": "Athena OS is an open-source, self-hosted AI training and inspection platform. Today you can inspect photos or 6-frame clips in plain words and train custom models across images, audio clips, handwriting, spreadsheets, text, and sensor signals — with multi-sensor fusion and edge deployment designed to run right on your site. Current product release: 1.12.1."
     },
     {
       "q": "Do I need to write code?",
@@ -44,6 +102,10 @@
     {
       "q": "Which AI does it use?",
       "a": "It includes built-in private Qwen AI for offline use, or you can connect OpenAI, Google Gemini, OpenRouter, or a local server like Ollama or LM Studio."
+    },
+    {
+      "q": "How do I register interest in the open-source project?",
+      "a": "Use the Register interest form on this page. It records who wants to use Athena OS so the maintainers can prioritise the roadmap. No account is created."
     },
     {
       "q": "Who built Athena OS?",

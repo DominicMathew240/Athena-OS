@@ -1,7 +1,7 @@
 {
   "name": "athena-os-landing",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.12.1",
   "type": "module",
   "description": "Static React landing page for Athena OS. No backend.",
   "scripts": {

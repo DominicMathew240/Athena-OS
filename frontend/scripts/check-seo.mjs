@@ -48,4 +48,13 @@ for (const name of ["robots.txt", "llms.txt", "sitemap.xml", ".well-known/securi
 }
 if (!distHtml.includes("application/ld+json")) throw new Error("built HTML lost JSON-LD");
 if (distHtml.includes("/login") || distHtml.includes("Sign in")) throw new Error("login leaked into landing");
+if (!String(site.releaseVersion || "").trim()) throw new Error("site.releaseVersion missing");
+const appNode = graph["@graph"].find((n) => n["@type"] === "SoftwareApplication" && n.name === site.name);
+if (!appNode || appNode.softwareVersion !== site.releaseVersion) {
+  throw new Error("SoftwareApplication JSON-LD missing matching softwareVersion");
+}
+if (!distHtml.includes(site.releaseVersion)) throw new Error("built HTML lost release version");
+if (!distHtml.includes("interest") && !distHtml.includes("Interest")) {
+  throw new Error("built HTML lost interest capture surface");
+}
 console.log("seo checks ok");
