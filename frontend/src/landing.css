@@ -1361,6 +1361,11 @@ html:has(body.lp) { container-type: scroll-state; }
   min-height: 420px;
   background: var(--c-canvas, #f3f5f8);
 }
+/* Shot gallery embeds full console captures that already include the real sidebar.
+   Drawing a second rail here made a dashboard-inside-dashboard. */
+.lp-console-body[data-has-side="false"] {
+  grid-template-columns: minmax(0, 1fr);
+}
 [data-theme="dark"] .lp-console-body,
 :root:not([data-theme="light"]) .lp-console-body {
   background: #0f172a;

@@ -45,6 +45,7 @@ const NAV = [
 
 export function ConsoleShell({ children, mode = "live", activeShot = "home", onSelectShot }) {
   const shot = SHOTS.find((s) => s.id === activeShot) || SHOTS[0];
+  const showPreviewSidebar = mode === "live";
 
   return (
     <div className="lp-console" data-testid="landing-console-shell" data-mode={mode}>
@@ -61,39 +62,41 @@ export function ConsoleShell({ children, mode = "live", activeShot = "home", onS
         <span className="lp-console-badge">Desktop web · synthetic smoke seed</span>
       </div>
 
-      <div className="lp-console-body">
-        <aside className="lp-console-side" aria-label="Console navigation preview">
-          <div className="lp-console-brand">
-            <span className="lp-console-mark" />
-            <span>
-              Athena<em>OS</em>
-            </span>
-          </div>
-          <div className="lp-console-cta" aria-hidden="true">
-            New inspection
-          </div>
-          <nav className="lp-console-nav">
-            {NAV.map((block) => (
-              <div key={block.group}>
-                <p>{block.group}</p>
-                <ul>
-                  {block.items.map((item) => (
-                    <li key={item} data-active={item === "Home" ? "true" : "false"}>
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
-          <div className="lp-console-side-foot">
-            <span className="lp-console-user" aria-hidden="true">
-              A
-            </span>
-            <span>operator</span>
-            <small data-testid="landing-console-version">Athena OS {site.releaseVersion}</small>
-          </div>
-        </aside>
+      <div className="lp-console-body" data-has-side={showPreviewSidebar ? "true" : "false"}>
+        {showPreviewSidebar ? (
+          <aside className="lp-console-side" aria-label="Console navigation preview">
+            <div className="lp-console-brand">
+              <span className="lp-console-mark" />
+              <span>
+                Athena<em>OS</em>
+              </span>
+            </div>
+            <div className="lp-console-cta" aria-hidden="true">
+              New inspection
+            </div>
+            <nav className="lp-console-nav">
+              {NAV.map((block) => (
+                <div key={block.group}>
+                  <p>{block.group}</p>
+                  <ul>
+                    {block.items.map((item) => (
+                      <li key={item} data-active={item === "Home" ? "true" : "false"}>
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </nav>
+            <div className="lp-console-side-foot">
+              <span className="lp-console-user" aria-hidden="true">
+                A
+              </span>
+              <span>operator</span>
+              <small data-testid="landing-console-version">Athena OS {site.releaseVersion}</small>
+            </div>
+          </aside>
+        ) : null}
 
         <div className="lp-console-main">
           {mode === "shots" ? (
@@ -117,7 +120,7 @@ export function ConsoleShell({ children, mode = "live", activeShot = "home", onS
                 <img src={shot.src} alt={shot.alt} width={1440} height={900} loading="lazy" />
                 <figcaption>
                   <strong>{shot.caption}</strong>
-                  <span>1440×900 Chromium capture · synthetic data · not a live deployment</span>
+                  <span>1440×900 Chromium capture · synthetic data · full console shell already in the image · not a live deployment</span>
                 </figcaption>
               </figure>
             </>
@@ -149,7 +152,8 @@ export function ConsoleGallery() {
           </div>
           <p className="lp-sub">
             Same shell operators use on <code>main</code> today: fixed left sidebar, light canvas, one accent.
-            Screenshots are desktop web views of a disposable smoke seed — labelled prototypes, not a hosted product.
+            Screenshots are full desktop web views of a disposable smoke seed — the chrome is already in the image,
+            so this gallery does not draw a second sidebar around them.
           </p>
         </div>
         <div className="lp-reveal">
