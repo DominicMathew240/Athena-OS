@@ -30,9 +30,9 @@ const SHOTS = [
   {
     id: "operator",
     label: "Operator check",
-    caption: "Operator check screen — model opinion needs a person before it counts",
+    caption: "Operator check + detection HUD — boxes and confidence on this picture; person decides (not continuous live)",
     src: operatorShot,
-    alt: "Athena OS operator check screen with model findings awaiting a person",
+    alt: "Athena OS operator check screen with detection boxes, confidence chips, and human review gate",
   },
 ];
 

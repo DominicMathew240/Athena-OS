@@ -131,7 +131,10 @@ function Demo() {
   const [shown, setShown] = useState(SCENES.corrosion);
   const [activeFinding, setActiveFinding] = useState(0);
   const [auto, setAuto] = useState(true);
+  const [scanPulse, setScanPulse] = useState(0);
+  const [frameClock, setFrameClock] = useState("00:00.0");
   const tabRefs = useRef({});
+  const frameStarted = useRef(Date.now());
 
   useEffect(() => {
     if (!auto) return undefined;
@@ -148,9 +151,23 @@ function Demo() {
       setShown(SCENES[current]);
       setActiveFinding(0);
       setSwapping(false);
+      setScanPulse((n) => n + 1);
+      frameStarted.current = Date.now();
     }, 180);
     return () => window.clearTimeout(t);
   }, [current]);
+
+  useEffect(() => {
+    const tick = () => {
+      const ms = Date.now() - frameStarted.current;
+      const s = Math.floor(ms / 1000);
+      const tenths = Math.floor((ms % 1000) / 100);
+      setFrameClock(`${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}.${tenths}`);
+    };
+    tick();
+    const id = window.setInterval(tick, 100);
+    return () => window.clearInterval(id);
+  }, [scanPulse]);
 
   function select(key, moveFocus = false) {
     setAuto(false);
@@ -204,7 +221,32 @@ function Demo() {
         </div>
 
         <div className="lp-demo-stage">
-          <div className={`lp-demo-frame lp-demo-frame--${shown.kind || "photo"}`} data-swap={swapping}>
+          <div
+            className={`lp-demo-frame lp-demo-frame--${shown.kind || "photo"}`}
+            data-swap={swapping}
+            data-hud="operator"
+          >
+            <div className="lp-op-hud" aria-hidden="true">
+              <div className="lp-op-hud-top">
+                <span className="lp-op-hud-live">
+                  <i />
+                  FRAME CHECK
+                </span>
+                <span className="lp-op-hud-title">Operator view · detection HUD</span>
+                <span className="lp-op-hud-clock">{frameClock}</span>
+              </div>
+              <div className="lp-op-hud-corners" data-scan={scanPulse}>
+                <span /><span /><span /><span />
+              </div>
+              <div className="lp-op-hud-scan" key={scanPulse} />
+              <div className="lp-op-hud-bottom">
+                <span>
+                  {(shown.boxes || shown.items || []).length} finding
+                  {(shown.boxes || shown.items || []).length === 1 ? "" : "s"} on this picture
+                </span>
+                <span>Synthetic seed · not continuous live · person decides</span>
+              </div>
+            </div>
             {shown.kind === "audio" ? (
               <div className="lp-hero-modality">
                 <div className="lp-hero-mod-head">
@@ -237,18 +279,27 @@ function Demo() {
             ) : (
               <>
                 <img src={shown.img} alt={shown.alt} width={1400} height={933} />
-                {(shown.boxes || []).map(([x, y, w, h, sev], i) => (
+                {(shown.boxes || []).map(([x, y, w, h, sev, conf], i) => (
                   <button
                     key={`${current}-${i}`}
                     type="button"
                     className="lp-dbox"
                     data-sev={sev}
                     data-active={activeFinding === i}
-                    style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }}
+                    style={{
+                      left: `${x}%`,
+                      top: `${y}%`,
+                      width: `${w}%`,
+                      height: `${h}%`,
+                      animationDelay: `${80 + i * 90}ms`,
+                    }}
                     onClick={() => { setAuto(false); setActiveFinding(i); }}
                     aria-label={`Highlight finding ${i + 1}: ${shown.items[i]?.[1] || ""}`}
                   >
                     <i>{i + 1}</i>
+                    {typeof conf === "number" ? (
+                      <em className="lp-dbox-score">{Math.round(conf * 100)}%</em>
+                    ) : null}
                   </button>
                 ))}
               </>

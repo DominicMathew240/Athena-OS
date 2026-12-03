@@ -22,9 +22,9 @@ export const SCENES = {
       ["low", "Surface flaking on right pipe", "Minor"],
     ],
     boxes: [
-      [36, 30, 58, 32, "high"],
-      [25, 55, 24, 43, "medium"],
-      [52, 62, 22, 36, "low"],
+      [36, 30, 58, 32, "high", 0.94],
+      [25, 55, 24, 43, "medium", 0.81],
+      [52, 62, 22, 36, "low", 0.67],
     ],
   },
   parking: {
@@ -46,9 +46,9 @@ export const SCENES = {
       ["info", "Open bays 617–615, top row", "Open"],
     ],
     boxes: [
-      [39, 52, 19, 13, "ok"],
-      [39, 68, 19, 14, "ok"],
-      [45, 23, 13, 13, "info"],
+      [39, 52, 19, 13, "ok", 0.91],
+      [39, 68, 19, 14, "ok", 0.88],
+      [45, 23, 13, 13, "info", 0.76],
     ],
   },
   footfall: {
@@ -70,9 +70,9 @@ export const SCENES = {
       ["medium", "Bikes narrowing the doorway", "Obstacle"],
     ],
     boxes: [
-      [25, 38, 16, 47, "info"],
-      [44, 39, 10, 33, "info"],
-      [17, 66, 32, 34, "medium"],
+      [25, 38, 16, 47, "info", 0.86],
+      [44, 39, 10, 33, "info", 0.79],
+      [17, 66, 32, 34, "medium", 0.84],
     ],
   },
   audio: {

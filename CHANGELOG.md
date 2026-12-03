@@ -20,6 +20,7 @@ The format is based on Keep a Changelog. Product version source of truth on `mai
 - Hero demo label is **Synthetic example** (not “live”).
 - FAQ includes how to register interest and states current release 1.12.1.
 - **Denser layout:** tighter hero/section/final padding, shorter hero copy, 16:10 demo frame, two-column hero kept until 900px, marketing chrome never draws a decorative sidebar (avoids empty side rails and nested dashboards).
+- **Operator detection HUD** on the hero demo: FRAME CHECK strip, corner brackets, one-shot scan, confidence chips on boxes, and honesty footer (“synthetic seed · not continuous live · person decides”).
 
 ### Fixed
 
