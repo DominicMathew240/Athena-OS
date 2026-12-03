@@ -12,7 +12,7 @@ for what is done and what is not. This README only claims what the source tree a
 demonstrate. The separate [vision-workflow tracker](docs/plans/2026-11-15-vision-workflows-task-list.md)
 records locally verified slices and remaining release gates; it is not a production-readiness claim.
 
-The public marketing site is a static React app on the [`landing`](https://github.com/DominicMathew240/Athena-OS/tree/landing) branch (no backend). It deploys to GitHub Pages and surfaces release **1.12.1**, a dense hero with window chrome (no fake nested sidebar), real smoke-seed console screenshots, and an **open-source interest** form so maintainers can count who wants the project. Configure `interest.endpoint` in that branch’s `frontend/src/content/site.json` (FormSubmit or Formspree) for remote delivery; until then submissions stay in the visitor browser with copy/export. This `main` branch is the product source: contracts, SDK, CLI, and the Django console in `web/`. Frontend+backend browser smoke on `main` is `bash web/scripts/run_browser_smoke.sh` (disposable DB + Playwright).
+The public marketing site is a static React app on the [`landing`](https://github.com/DominicMathew240/Athena-OS/tree/landing) branch (no backend). It deploys to GitHub Pages and surfaces release **1.12.1**, a dense hero with window chrome (no fake nested sidebar), an **operator detection HUD** glimpse on the synthetic demo (frame check · confidence chips · not continuous live), real smoke-seed console screenshots, and an **open-source interest** form so maintainers can count who wants the project. Configure `interest.endpoint` in that branch’s `frontend/src/content/site.json` (FormSubmit or Formspree) for remote delivery; until then submissions stay in the visitor browser with copy/export. This `main` branch is the product source: contracts, SDK, CLI, and the Django console in `web/`. Frontend+backend browser smoke on `main` is `bash web/scripts/run_browser_smoke.sh` (disposable DB + Playwright).
 
 ## Preview: how the system works
 
@@ -43,8 +43,8 @@ Three workspaces share that shell:
 ![New inspection desktop: drop photos and optional mark-areas on the picture.](docs/readme-screenshots/05-inspect-new-desktop.png)
 *New inspection (desktop web). Still-frame photo checks; not live monitoring.*
 
-![Operator check screen desktop: upload a picture; model opinion needs a person.](docs/readme-screenshots/06-check-operator-desktop.png)
-*Operator check screen (desktop web). “Not a final determination — a person decides.”*
+![Operator check screen desktop: detection HUD with boxes and confidence; model opinion needs a person.](docs/readme-screenshots/06-check-operator-desktop.png)
+*Operator check screen (desktop web). Detection HUD on this picture — not continuous live video. “Not a final determination — a person decides.”*
 
 **Custom-detector loop (Build → Custom detectors).** Create a project → add data (pictures, WAV, CSV/XLSX, …) →
 label (boxes, clip labels, transcripts, field maps; SAM+CLIP suggestions stay **Needs review**) → freeze a

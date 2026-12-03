@@ -230,6 +230,7 @@
   /* The overlay is exactly as large as the picture and uses 0-100 coordinates, so boxes stay aligned at any size. */
   CS.buildStage = function (src, alt) {
     const stage = CS.el("div", "cs-stage");
+    stage.dataset.hud = "operator";
     const img = CS.el("img", "cs-stage-img");
     img.alt = alt;
     img.src = src;
@@ -242,9 +243,29 @@
     tags.setAttribute("aria-hidden", "true");
     const draw = CS.el("div", "cs-draw-layer");
     draw.setAttribute("aria-hidden", "true");
-    stage.append(img, svg, tags, draw);
+    /* Operator HUD: shows frame-check context while findings appear. Still one picture, not continuous live video. */
+    const hud = CS.el("div", "cs-hud");
+    hud.setAttribute("aria-hidden", "true");
+    const hudTop = CS.el("div", "cs-hud-top");
+    const live = CS.el("span", "cs-hud-live");
+    live.appendChild(CS.el("i", ""));
+    live.appendChild(document.createTextNode(" FRAME CHECK"));
+    hudTop.appendChild(live);
+    hudTop.appendChild(CS.el("span", "cs-hud-title", "Operator view · detection HUD"));
+    const hudClock = CS.el("span", "cs-hud-clock", "this picture");
+    hudTop.appendChild(hudClock);
+    const hudBottom = CS.el("div", "cs-hud-bottom");
+    const hudCount = CS.el("span", "cs-hud-count", "Waiting for findings…");
+    const hudHonesty = CS.el("span", "cs-hud-honesty", "Model opinion on this picture · person decides · not continuous live");
+    hudBottom.append(hudCount, hudHonesty);
+    const corners = CS.el("div", "cs-hud-corners");
+    for (let i = 0; i < 4; i += 1) corners.appendChild(CS.el("span", ""));
+    const scan = CS.el("div", "cs-hud-scan");
+    hud.append(hudTop, corners, scan, hudBottom);
+    stage.append(img, svg, tags, draw, hud);
 
     const boxes = new Map();
+    let findingCount = 0;
     const rect = (cls) => {
       const r = document.createElementNS(SVG_NS, "rect");
       r.setAttribute("class", cls);
@@ -256,10 +277,17 @@
       r.setAttribute("width", String(box.width * 100));
       r.setAttribute("height", String(box.height * 100));
     };
+    const refreshCount = () => {
+      hudCount.textContent = findingCount
+        ? `${findingCount} finding${findingCount === 1 ? "" : "s"} on this picture`
+        : "No boxes on this picture";
+    };
     const api = {
       stage, img, draw,
       addDetection(det, number) {
         const group = document.createElementNS(SVG_NS, "g");
+        group.style.setProperty("--cs-box-delay", `${80 + findingCount * 70}ms`);
+        group.classList.add("cs-box-enter");
         const halo = rect("cs-box-halo");
         const line = rect("cs-box-line");
         place(halo, det.box); place(line, det.box);
@@ -269,8 +297,14 @@
         tag.style.left = `${det.box.x * 100}%`;
         tag.style.top = `${det.box.y * 100}%`;
         if (det.box.y < 0.07) tag.classList.add("cs-tag-inside");
+        if (typeof det.score === "number" && Number.isFinite(det.score)) {
+          const score = CS.el("span", "cs-tag-score", `${Math.round(det.score * 100)}%`);
+          tag.appendChild(score);
+        }
         tags.appendChild(tag);
         boxes.set(det.index, { group, tag });
+        findingCount += 1;
+        refreshCount();
       },
       addNote(box, number) {
         const group = document.createElementNS(SVG_NS, "g");
@@ -284,6 +318,8 @@
         tag.style.top = `${box.y * 100}%`;
         if (box.y < 0.07) tag.classList.add("cs-tag-inside");
         tags.appendChild(tag);
+        findingCount += 1;
+        refreshCount();
       },
       highlight(index) {
         boxes.forEach((parts, key) => {
@@ -305,6 +341,8 @@
       },
       clearBoxes() {
         CS.clear(svg); CS.clear(tags); boxes.clear(); api.draftRect = null;
+        findingCount = 0;
+        refreshCount();
       }
     };
     return api;

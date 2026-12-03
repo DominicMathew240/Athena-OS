@@ -127,13 +127,107 @@
 .cs-box-draft { fill: rgb(33 212 196 / .18); stroke: #21d4c4; stroke-width: 3; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 g.is-active .cs-box-line { stroke: #ff4b2b; stroke-width: 4; }
 g.is-active .cs-box-halo { stroke-width: 8; }
-.cs-tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.cs-tag { position: absolute; transform: translateY(-100%); min-width: 22px; padding: 2px 6px; background: #101211; color: #fff; border: 2px solid #fff; font: 700 16px/1.2 var(--f-body); text-align: center; }
+g.cs-box-enter { animation: cs-box-in .4s ease both; animation-delay: var(--cs-box-delay, 0ms); }
+@keyframes cs-box-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.cs-tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+.cs-tag { position: absolute; transform: translateY(-100%); min-width: 22px; padding: 2px 6px; background: #101211; color: #fff; border: 2px solid #fff; font: 700 16px/1.2 var(--f-body); text-align: center; display: inline-flex; align-items: center; gap: 6px; }
+.cs-tag-score { font: 700 12px/1 var(--f-mono, ui-monospace, monospace); opacity: .9; }
 .cs-tag-inside { transform: none; }
 .cs-tag-added { background: var(--m-audio); color: #101211; }
 .cs-tag.is-active { background: var(--bad-line); }
-.cs-draw-layer { position: absolute; inset: 0; pointer-events: none; }
+.cs-draw-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
 .cs-draw-layer.is-on { pointer-events: auto; cursor: crosshair; touch-action: none; outline: 3px dashed var(--accent); outline-offset: -3px; }
+
+/* Operator detection HUD — frame check chrome (one picture; not continuous live video) */
+.cs-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  font-family: var(--f-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+.cs-hud-top,
+.cs-hud-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 10px;
+  background: linear-gradient(180deg, rgb(16 18 17 / .78), rgb(16 18 17 / .28));
+  color: #f4f6f4;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  line-height: 1.25;
+}
+.cs-hud-bottom {
+  background: linear-gradient(0deg, rgb(16 18 17 / .86), rgb(16 18 17 / .22));
+  letter-spacing: 0;
+  font-weight: 600;
+  font-size: 13px;
+}
+.cs-hud-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #7dd3fc;
+  text-transform: uppercase;
+}
+.cs-hud-live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 0 0 rgb(56 189 248 / .55);
+  animation: cs-hud-pulse 1.6s ease-out infinite;
+}
+.cs-hud-title { text-transform: uppercase; }
+.cs-hud-clock { color: #c5cdc6; font-variant-numeric: tabular-nums; }
+.cs-hud-honesty { color: #d7ddd8; font-weight: 600; }
+.cs-hud-corners {
+  position: absolute;
+  inset: 36px 12px 36px;
+}
+.cs-hud-corners span {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgb(125 211 252 / .8);
+}
+.cs-hud-corners span:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+.cs-hud-corners span:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; }
+.cs-hud-corners span:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; }
+.cs-hud-corners span:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+.cs-hud-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 16%;
+  background: linear-gradient(180deg, transparent, rgb(56 189 248 / .18), transparent);
+  animation: cs-hud-scan .85s ease-out 1;
+  opacity: 0;
+}
+@keyframes cs-hud-scan {
+  0% { top: 20%; opacity: 0; }
+  20% { opacity: 1; }
+  100% { top: 72%; opacity: 0; }
+}
+@keyframes cs-hud-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(56 189 248 / .5); }
+  70% { box-shadow: 0 0 0 9px rgb(56 189 248 / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(56 189 248 / 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs-hud-live i,
+  .cs-hud-scan,
+  g.cs-box-enter { animation: none; opacity: 1; }
+}
 
 /* findings */
 .cs-card h3 { margin: 16px 0 8px; font-size: 19px; }
