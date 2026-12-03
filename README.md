@@ -12,7 +12,7 @@ for what is done and what is not. This README only claims what the source tree a
 demonstrate. The separate [vision-workflow tracker](docs/plans/2026-11-15-vision-workflows-task-list.md)
 records locally verified slices and remaining release gates; it is not a production-readiness claim.
 
-The public marketing site is a static React app on the [`landing`](https://github.com/DominicMathew240/Athena-OS/tree/landing) branch (no backend). It deploys to GitHub Pages. This `main` branch is the product source: contracts, SDK, CLI, and the Django console in `web/`.
+The public marketing site is a static React app on the [`landing`](https://github.com/DominicMathew240/Athena-OS/tree/landing) branch (no backend). It deploys to GitHub Pages and surfaces release **1.12.1**, a realistic console shell with synthetic smoke-seed screenshots, and an **open-source interest** form so maintainers can count who wants the project. Configure `interest.endpoint` in that branch’s `frontend/src/content/site.json` (FormSubmit or Formspree) for remote delivery; until then submissions stay in the visitor browser with copy/export. This `main` branch is the product source: contracts, SDK, CLI, and the Django console in `web/`.
 
 ## Preview: how the system works
 
