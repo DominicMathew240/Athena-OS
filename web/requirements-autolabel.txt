@@ -25,7 +25,7 @@ scipy==1.18.1
 # Without onnxruntime, the backend saves a torch state-dict artifact and predicts through torch.
 # Not needed: librosa (mel features use numpy directly), soundfile (WAV validation uses stdlib `wave`).
 # Licences: onnx Apache-2.0; onnxruntime MIT. See docs/LICENSE_AUDIT.md.
-onnx==1.20.1
+onnx==1.23.2
 onnxruntime==1.32.0
 
 # Handwriting OCR backend ("ocr-trocr", projects/training/ocr_trocr.py; added 2026-11-19). Runs on the pins above
