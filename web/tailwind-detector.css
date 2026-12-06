@@ -1,0 +1,12 @@
+@import "tailwindcss" source(none);
+@source "projects/templates/projects/detector_discovery.html";
+
+@theme inline {
+  --color-athena-bg: var(--c-bg);
+  --color-athena-surface: var(--c-surface);
+  --color-athena-text: var(--c-text);
+  --color-athena-muted: var(--c-text-2);
+  --color-athena-line: var(--c-line);
+  --color-athena-accent: var(--c-accent);
+  --font-sans: var(--font-body);
+}

@@ -1,6 +1,6 @@
 # Athena OS
 
-**Current release: 1.12.1** — the version is declared once in [`web/athena_web/settings.py`](web/athena_web/settings.py) (`RELEASE_VERSION`) and shown in the console sidebar footer, the public [`GET /api/version`](web/projects/views.py) endpoint, and the `/healthz` probe. A deployment may set `ATHENA_VERSION` only to *add* a packaging suffix (for example `1.12.1+acme`); it can never mask the released version.
+**Current release: 1.13.0** — the version is declared once in [`web/athena_web/settings.py`](web/athena_web/settings.py) (`RELEASE_VERSION`) and shown in the console sidebar footer, the public [`GET /api/version`](web/projects/views.py) endpoint, and the `/healthz` probe. A deployment may set `ATHENA_VERSION` only to *add* a packaging suffix (for example `1.13.0+acme`); it can never mask the released version.
 
 Athena OS is an open-source (Apache-2.0) toolkit for industrial visual inspection and reviewed
 model training. The console home starts with **photo inspections** (ask in plain language or a
@@ -50,6 +50,15 @@ Three workspaces share that shell:
 label (boxes, clip labels, transcripts, field maps; SAM+CLIP suggestions stay **Needs review**) → freeze a
 hashed training set → teach on a CPU worker (the web process never loads torch) → approve → check & improve.
 Check-screen corrections can be pulled back as Needs-review data for the next round.
+
+**Custom-detector discovery (1.13.0).** A guided, resumable planning draft can capture a proposed task,
+evidence, source, workflow, and project setup; user confirmation creates an immutable specification
+revision and hands the plan to a custom-detector project. This is planning only: it does not connect
+equipment or data sources, ingest data, train or run models, or publish a working screen or HUD.
+
+| Capability | What exists | Not included |
+|---|---|---|
+| Custom-detector discovery | Save/resume a planning draft; confirm an immutable specification revision; hand off to a project | Equipment/data connections, ingestion, training/inference, and live or published HUD |
 
 **What a first run looks like.** Install, complete first-run setup (first account is administrator), open
 home, connect an AI model if you want instant photo inspections, or open **Custom detectors** for the
@@ -136,15 +145,16 @@ The console follows **semantic versioning** starting at `1.0.0`. The version liv
 place (`RELEASE_VERSION` in [`web/athena_web/settings.py`](web/athena_web/settings.py)) and is read
 through [`athena_web/version.py`](web/athena_web/version.py):
 
-- `GET /api/version` → `{"name": "athena-console", "version": "1.12.1"}` (public; a bug report
+- `GET /api/version` → `{"name": "athena-console", "version": "1.13.0"}` (public; a bug report
   should not need an account)
 - `GET /healthz` → the version alongside the database/media readiness checks
-- the console sidebar footer → `Athena OS 1.12.1` on every page
+- the console sidebar footer → `Athena OS 1.13.0` on every page
 
 Recent console tags on `main` (feature commits):
 
 | Version | Headline |
 |---|---|
+| **1.13.0** | Guided custom-detector planning, resumable drafts, and confirmed-specification project handoff |
 | **1.12.1** | Preserve recorded presentation frames and prevent stale training-frame review responses |
 | **1.12.0** | Local digital twin model preview; theme-aware training-frame fixes and browser coverage |
 | **1.11.3** | Fix primary-button and selected-example text contrast on the public landing page |
@@ -167,7 +177,8 @@ contracts stabilise.
 ## What exists today
 
 - **Athena console** (`web/`, Django): **Athena OS** shell (light theme + optional control-room dark mode), home for photo
-  inspections, custom-detector projects across seven recipes, labelling with optional SAM + CLIP suggestions that stay
+  inspections, custom-detector discovery planning and projects across seven recipes, labelling with optional SAM +
+  CLIP suggestions that stay
   **Needs review** until accepted, people-counting drafts, AI model settings, access roles. Self-hosting:
   [`web/DEPLOYMENT.md`](web/DEPLOYMENT.md); developer notes: [`web/README.md`](web/README.md); design contract:
   [`docs/design/DESIGN.md`](docs/design/DESIGN.md).
@@ -197,8 +208,10 @@ contracts stabilise.
 
 ## What does not exist yet
 
-Dataset-rights/evidence approval, a real-operator trace of the correction-to-new-model path, connectors for any
-real scanner (only reference connectors exist), digital-twin telemetry or equipment mapping, representative-footage accuracy for any recipe, continuous
+Detector discovery does not connect equipment or data sources, train or run models, or publish a working HUD; its
+saved specification and project handoff are planning artifacts. Dataset-rights/evidence approval, a real-operator
+trace of the correction-to-new-model path, connectors for any real scanner (only reference connectors exist),
+digital-twin telemetry or equipment mapping, representative-footage accuracy for any recipe, continuous
 live RTSP counting/tracking/event production, check-screen serving for non-image models, and a full runtime that
 publishes and runs operation release bundles beyond verified replay of recorded reference events. Do not treat the
 console as a complete production operations stack or a finished dataset manager.

@@ -25,6 +25,7 @@
         {% else %}You can label, teach, and approve models for use.{% endif %}
         {% if not athena_access.assigned %}No role has been assigned to you, so this console treats you as a {{ athena_access.role_title }}.{% endif %}
         {% if athena_access.approval_requires_second_person %}A model can only be approved by someone other than the person who started its teaching.{% endif %}</p>{% endif %}
+      <p><a class="primary" href="{% url 'detector-discovery' %}">Create custom detector</a></p>
       <div class="notice" id="action-notice" role="status" aria-live="polite"><span id="action-message"></span><button class="notice-close" id="action-notice-close" type="button" aria-label="Dismiss this message">×</button></div>
       <section aria-labelledby="browse-heading">
         <h2 class="section-title" id="browse-heading">All projects <span class="count-note" id="project-count" data-ready="false"></span></h2>

@@ -1767,3 +1767,49 @@ class OperationTrainingJob(_GuardedModel):
 
     def __str__(self) -> str:
         return f"{self.operation_id}:{self.status}:{self.split_manifest_sha256[:8]}"
+
+
+class DetectorSpecificationDraft(models.Model):
+    """Private, resumable discovery state; never represents a connected device."""
+
+    EDITING = "editing"
+    FINALIZED = "finalized"
+    STATUS_CHOICES = [(EDITING, "Editing"), (FINALIZED, "Finalized")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="detector_discovery_drafts")
+    project = models.ForeignKey("Project", null=True, blank=True, on_delete=models.SET_NULL, related_name="detector_specification_drafts")
+    payload = models.JSONField(default=dict)
+    project_details = models.JSONField(default=dict, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=EDITING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-updated_at",)
+
+
+class DetectorSpecificationRevision(models.Model):
+    """Immutable user-confirmed snapshot; edits create a new discovery draft."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    draft = models.ForeignKey(DetectorSpecificationDraft, on_delete=models.PROTECT, related_name="confirmed_revisions")
+    project = models.ForeignKey("Project", null=True, blank=True, on_delete=models.SET_NULL, related_name="detector_specification_revisions")
+    number = models.PositiveIntegerField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    payload = models.JSONField()
+    schema_version = models.CharField(max_length=16, default="1.0")
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    class Meta:
+        ordering = ("-number",)
+        constraints = (models.UniqueConstraint(fields=("draft", "number"), name="detector_revision_unique_number"),)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("Confirmed detector specification revisions are immutable.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Confirmed detector specification revisions cannot be deleted individually.")

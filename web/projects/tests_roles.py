@@ -605,6 +605,10 @@ class EveryRouteDeclaresItsRole(RoleBase):
         "api/inspections/<uuid:inspection_id>/images/<int:position>": {},
         "api/me": {},
         "api/recipes": {},  # the task-recipe list; any signed-in role may read it (Wave 0)
+        "detectors/discover": {},
+        "api/detector-discovery/catalog": {},
+        "api/detector-discovery/drafts": {"POST": LABEL},
+        "api/detector-discovery/drafts/<uuid:draft_id>": {"POST": LABEL},
         "access": {"GET": ADMIN},
         "api/access": {"GET": ADMIN},
         "api/access/changes": {"GET": ADMIN},
