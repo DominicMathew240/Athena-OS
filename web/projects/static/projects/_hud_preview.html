@@ -1,0 +1,26 @@
+<!doctype html><html data-theme="LIGHT"><head><meta charset="utf-8"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="detector-discovery-tailwind.css"><style>body{font-family:var(--font-body);background:var(--c-bg);padding:2rem;max-width:860px;margin:auto}</style></head><body><section class="quick-hud my-4 rounded-2xl border border-athena-line bg-athena-surface p-5 shadow-sm" aria-labelledby="quick-hud-title">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div><p class="text-[0.72rem] font-bold uppercase tracking-[0.12em] text-athena-accent">Simulated preview</p><h2 id="quick-hud-title" class="mt-1 font-display text-xl font-extrabold tracking-tight text-athena-text">Your detector HUD</h2></div>
+<span id="quick-model-label" class="rounded-full border border-athena-line bg-athena-bg px-3 py-1 font-mono text-[0.68rem] font-semibold uppercase tracking-wider text-athena-muted">ChatGPT · illustrative</span>
+</div>
+<div class="relative mt-4 overflow-hidden rounded-xl border border-athena-line bg-athena-bg p-4">
+<span aria-hidden="true" class="pointer-events-none absolute left-0 top-0 size-3 border-l-2 border-t-2 border-athena-accent"></span>
+<span aria-hidden="true" class="pointer-events-none absolute right-0 top-0 size-3 border-r-2 border-t-2 border-athena-accent"></span>
+<span aria-hidden="true" class="pointer-events-none absolute bottom-0 left-0 size-3 border-b-2 border-l-2 border-athena-accent"></span>
+<span aria-hidden="true" class="pointer-events-none absolute bottom-0 right-0 size-3 border-b-2 border-r-2 border-athena-accent"></span>
+<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+<strong id="quick-hud-title-value" class="font-display text-base font-bold text-athena-text">Equipment condition</strong>
+<span class="inline-flex w-fit items-center gap-1.5 rounded-full border border-athena-warn-line bg-athena-warn-soft px-2.5 py-1 font-mono text-[0.68rem] font-bold uppercase tracking-wider text-athena-warn"><i class="size-1.5 rounded-full bg-athena-warn" aria-hidden="true"></i>Demo · not connected</span>
+</div>
+<div class="my-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+<div class="rounded-lg border border-athena-line bg-athena-surface p-3"><small class="block font-mono text-[0.68rem] font-semibold uppercase tracking-wider text-athena-muted">Status</small><strong id="quick-hud-status" class="mt-1 block text-sm font-bold text-athena-warn">Needs review</strong></div>
+<div class="rounded-lg border border-athena-line bg-athena-surface p-3"><small class="block font-mono text-[0.68rem] font-semibold uppercase tracking-wider text-athena-muted">Confidence</small><strong class="mt-1 block font-mono text-sm font-bold tabular-nums text-athena-text">—</strong></div>
+<div class="rounded-lg border border-athena-line bg-athena-surface p-3"><small class="block font-mono text-[0.68rem] font-semibold uppercase tracking-wider text-athena-muted">Source</small><strong class="mt-1 block text-sm font-bold text-athena-text">Not connected</strong></div>
+</div>
+<div class="grid items-center gap-4 sm:grid-cols-[minmax(80px,1fr)_2fr]">
+<div aria-hidden="true" class="h-14 rounded-md border border-athena-line bg-[linear-gradient(160deg,transparent_45%,var(--c-accent)_47%_50%,transparent_52%),linear-gradient(to_top,transparent_20%,var(--c-line)_21%_22%,transparent_23%_48%,var(--c-line)_49%_50%,transparent_51%)]"></div>
+<div><strong class="text-sm text-athena-text">Suggested review</strong><p id="quick-hud-description" class="mt-1 text-sm text-athena-muted">Describe a goal or choose an example to see a sample layout.</p></div>
+</div>
+</div>
+<p class="model-note mt-3 text-sm text-athena-muted">Fictional interface preview only. Selecting ChatGPT does not call OpenAI, train a detector, or send data.</p>
+</section></body></html>

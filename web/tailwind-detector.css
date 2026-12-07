@@ -9,4 +9,8 @@
   --color-athena-line: var(--c-line);
   --color-athena-accent: var(--c-accent);
   --font-sans: var(--font-body);
+  --color-athena-warn: var(--c-warn);
+  --color-athena-warn-soft: var(--c-warn-soft);
+  --color-athena-warn-line: var(--c-warn-line);
+  --font-mono: var(--font-mono);
 }
