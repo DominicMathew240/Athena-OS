@@ -357,7 +357,7 @@
     const m = [];
     if (!f.role.value.trim()) m.push('role');
     if (!f.decision_goal.value.trim()) m.push('decision goal');
-    if (!S.assets.size && !f.asset_type.value.trim()) m.push('asset');
+    if (!S.assets.size && !f.free_assets.value.trim()) m.push('asset');
     if (!S.sensors.size && f.data_modality.value === 'unknown') m.push('sensors');
     if (!S.inp.size && f.protocol.value === 'unknown') m.push('data in');
     if (!S.out.size && !f.output.value.trim()) m.push('data out');
@@ -440,8 +440,8 @@
       failure_modes: [...S.modes].filter((m) => m.startsWith(`${a}:`)).map((m) => m.split(':')[1]),
       sensors_required: [...S.sensors].filter((k) => sensorMap[a].includes(k)).map((k) => SNAME[k]),
     }));
-    if (!byAsset.length && f.asset_type.value.trim()) {
-      byAsset.push({ asset_type: f.asset_type.value.trim(), observable: f.observable.value.trim() || null });
+    if (!byAsset.length && f.free_assets.value.trim()) {
+      byAsset.push({ asset_type: f.free_assets.value.trim().split(/[,.;]/)[0].trim(), observable: f.observable.value.trim() || null });
     }
     return {
       detector_id: `${slug}_v1`,
@@ -543,7 +543,7 @@
     const modality = f.data_modality.value;
     const mc = modalityConfig(modality);
     const protocol = f.protocol.value === 'custom' ? f.protocol_custom.value : f.protocol.value;
-    const assetLabel = f.asset_type.value || [...S.assets].map((k) => ASSET_NAME[k]).join(', ');
+    const assetLabel = [...S.assets].map((k) => ASSET_NAME[k]).join(', ') || f.free_assets.value.trim() || 'Custom asset';
     payload.assets = [{
       id: assetId,
       type: assetLabel,
@@ -714,7 +714,6 @@
     f.decision_goal.value = 'Prevent unplanned downtime and costly emergency repairs by catching early equipment deterioration';
     f.kpi.value = 'Unplanned downtime, hours per month';
     f.reviewer.value = 'O&M Supervisor';
-    f.asset_type.value = 'Lifts, switchgear, chillers & chilled-water pumps';
     f.observable.value = 'Bearing vibration drift, thermal hotspots, and phase imbalance';
     f.exclusions.value = 'Startup surges and midday ambient heatwave peaks';
     f.data_modality.value = 'mixed';
@@ -840,10 +839,23 @@
     }
   });
 
+  function autoFillProjectName() {
+    const f = form.elements;
+    const role = f.role.value.trim();
+    const goal = f.decision_goal.value.trim();
+    if (!f.project_name.value.trim() && (role || goal)) {
+      const prefix = role || goal.split(' ').slice(0, 3).join(' ');
+      f.project_name.value = `${prefix} detector`.replace(/\s+/g, ' ').slice(0, 80);
+    }
+  }
+
   form.addEventListener('input', (event) => {
     const name = event.target.name;
-    if (name === 'decision_goal' || name === 'free_assets' || name === 'free_io' || name === 'observable' || name === 'asset_type' || name === 'source') {
+    if (name === 'decision_goal' || name === 'free_assets' || name === 'free_io' || name === 'observable' || name === 'source') {
       extract(event.target.value);
+    }
+    if (name === 'role' || name === 'decision_goal') {
+      autoFillProjectName();
     }
     renderPreview();
   });
@@ -852,6 +864,14 @@
     if (event.target.name === 'data_modality') {
       const mapped = {numeric:'time_series',time_series:'time_series',visual:'image',mixed:'custom',other:'custom'}[event.target.value];
       if (mapped) form.elements.project_modality.value = mapped;
+    }
+    if (event.target.name === 'project_modality') {
+      const customWrap = document.querySelector('[data-custom-modality]');
+      if (customWrap) {
+        const isCustom = event.target.value === 'custom';
+        customWrap.hidden = !isCustom;
+        if (!isCustom) form.elements.project_custom_modality.value = '';
+      }
     }
     renderPreview();
   });

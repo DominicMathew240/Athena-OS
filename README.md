@@ -58,6 +58,39 @@ equipment or data sources, ingest data, train or run models, or publish a workin
 discovery wizard includes an isometric plant-room scene, a modality-driven HUD preview, a deterministic
 context-JSON contract, and a Claude-model label toggle (simulated layout only — no model is called).
 
+### Detector discovery in action
+
+The wizard asks five short questions — role/goal, asset/failure, environment/sensors, data in/out, and
+project setup — then previews a modality-aware HUD and a deterministic system-context JSON contract.
+
+![Step 1 — Role & goal: who you are and what decision the detector should help with.](docs/readme-screenshots/07-discovery-step1-role-goal.png)
+*Step 1 — Role & goal. The prompt is reduced to plain language: role, industry, decision, KPI, and who acts on alerts.*
+
+![Step 2 — Asset & failure: pick plant-room systems and describe the symptoms to watch for.](docs/readme-screenshots/08-discovery-step2-asset-failure.png)
+*Step 2 — Asset & failure. Chip selectors for lifts, switchgear, chillers and pumps, plus free-text evidence and exclusions.*
+
+![Step 3 — Environment & sensors: capture route, location, sensor type, and data source.](docs/readme-screenshots/09-discovery-step3-environment-sensors.png)
+*Step 3 — Environment & sensors. Data type, source, units/sample rate, and constraints in a single short form.*
+
+![Step 4 — Data in / out: inbound protocols, outbound actions, and what the HUD should show.](docs/readme-screenshots/10-discovery-step4-data-in-out.png)
+*Step 4 — Data in / out. Suggested protocols from selected sensors, plus the alert action and owner.*
+
+![Step 5 — Generate HUD: review summary, project setup, and the live preview scene.](docs/readme-screenshots/11-discovery-step5-generate-hud.png)
+*Step 5 — Generate HUD. The review summary, project name auto-filled from the role/goal, and the
+isometric plant-room scene with simulated readings and the modality-driven HUD preview.*
+
+![HUD preview close-up: asset health, trend widgets, and the simulated status badge.](docs/readme-screenshots/12-discovery-hud-preview-closeup.png)
+*HUD preview close-up. Widgets change automatically based on the selected data modality — numerical,
+visual, mixed, or unknown.*
+
+![Control-room dark theme applied to the discovery page.](docs/readme-screenshots/13-discovery-dark-mode.png)
+*The same discovery page in control-room dark mode.*
+
+**Video demo.** A 20-second walkthrough of the detector-discovery workflow, including the O&M example,
+step navigation, simulated scene, and dark-mode toggle:
+
+<video src="docs/readme-screenshots/detector-discovery-demo.mp4" controls width="100%"></video>
+
 **Challenge 02 — Safer Urban Mobility (1.13.0).** A standalone challenge page at `/challenges/vehicles`
 demonstrates how detector discovery maps to a real-world problem: detecting unsafe vehicle behaviour or
 traffic incidents using 5G edge and synthetic data. It walks through a three-step workflow (detect issue,
@@ -66,7 +99,7 @@ demonstration; it does not connect to live traffic systems or dispatch real aler
 
 | Capability | What exists | Not included |
 |---|---|---|
-| Custom-detector discovery | Save/resume a planning draft; confirm an immutable specification revision; hand off to a project; modality-driven HUD preview with shared config; isometric scene; deterministic JSON contract | Equipment/data connections, ingestion, training/inference, and live or published HUD |
+| Custom-detector discovery | Save/resume a planning draft; confirm an immutable specification revision; hand off to a project; simplified five-step prompt with auto-filled project name; modality-driven HUD preview with shared config; isometric scene; deterministic JSON contract | Equipment/data connections, ingestion, training/inference, and live or published HUD |
 | Challenge 02 (Safer Urban Mobility) | Three-step detect → verify → guard workflow; simulated live demo; scenario loader; Tailwind-styled HUD sharing detector-discovery tokens | Live traffic-system connections, real 5G edge ingestion, dispatch of real alerts |
 
 **What a first run looks like.** Install, complete first-run setup (first account is administrator), open
