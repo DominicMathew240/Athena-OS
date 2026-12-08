@@ -1,0 +1,125 @@
+/* Scoped styles for the custom detector discovery & isometric plant-room HUD. */
+.dd-root {
+  --c-purple: #6a5fc1;
+  --top: #d9d9de;
+  --left: #a9a9b1;
+  --right: #c1c1c8;
+  --dark: #5d5d66;
+  --wallL: #8f8f98;
+  --wallR: #b4b4bc;
+  --floor: #e3e3e8;
+  --grid: #cfcfd8;
+}
+
+:root[data-theme="dark"] .dd-root {
+  --c-purple: #c08cf0;
+  --top: #4a4f5c;
+  --left: #2f333d;
+  --right: #3b404c;
+  --dark: #1c1f27;
+  --wallL: #242832;
+  --wallR: #313642;
+  --floor: #1a1e28;
+  --grid: #2a3040;
+}
+
+.dd-root input,
+.dd-root select,
+.dd-root textarea {
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.dd-root .t { fill: var(--top); }
+.dd-root .l { fill: var(--left); }
+.dd-root .r { fill: var(--right); }
+.dd-root .d { fill: var(--dark); }
+.dd-root .fault .t { fill: #f59a4c; }
+.dd-root .fault .l { fill: #d9722a; }
+.dd-root .fault .r { fill: #ec8a3c; }
+.dd-root #scene text { font-family: var(--font-mono); }
+
+.dd-root .ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dd-ping 2s ease-out infinite;
+}
+@keyframes dd-ping {
+  0% { transform: scale(1); opacity: .8; }
+  100% { transform: scale(3.2); opacity: 0; }
+}
+
+.dd-root .flow {
+  stroke-dasharray: 6 8;
+  animation: dd-flow 1.2s linear infinite;
+}
+@keyframes dd-flow {
+  to { stroke-dashoffset: -14; }
+}
+
+.dd-root .spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dd-spin 1s linear infinite;
+}
+@keyframes dd-spin {
+  to { transform: rotate(360deg); }
+}
+
+.dd-root .zone {
+  transition: opacity .35s var(--ease);
+}
+
+.dd-chip {
+  border: 1px solid var(--c-line-strong);
+  border-radius: 999px;
+  padding: .35rem .78rem;
+  font-size: .82rem;
+  line-height: 1.25;
+  background: var(--c-surface);
+  color: var(--c-text);
+  cursor: pointer;
+  transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease);
+}
+.dd-chip:hover {
+  background: var(--c-surface-2);
+}
+.dd-chip[aria-pressed="true"] {
+  background: var(--c-accent-soft);
+  border-color: var(--c-accent);
+  color: var(--c-accent);
+  font-weight: 700;
+}
+
+.dd-step-btn {
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+  padding: .55rem .75rem;
+  text-align: left;
+  background: var(--c-bg);
+  color: var(--c-text-2);
+  cursor: pointer;
+  transition: border-color .15s var(--ease), background-color .15s var(--ease), color .15s var(--ease);
+}
+.dd-step-btn:hover {
+  border-color: var(--c-line-strong);
+  color: var(--c-text);
+}
+.dd-step-btn[aria-current="step"] {
+  border-color: var(--c-accent);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font-weight: 700;
+  box-shadow: var(--shadow-1);
+}
+
+.dd-root .json .k { color: var(--c-accent); }
+.dd-root .json .s { color: var(--c-ok); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dd-root .ping,
+  .dd-root .flow,
+  .dd-root .spin {
+    animation: none;
+  }
+}

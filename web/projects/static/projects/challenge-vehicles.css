@@ -1,0 +1,442 @@
+/* Scoped styles for Challenge 02: Safer Urban Mobility & Incident Detection.
+   Isometric dithered junction scene, HUD preview, and workflow chips.
+   Inherits tokens from tokens.css and the Tailwind utility layer. */
+
+/* Main layout: stack by default; side-by-side only when there is room for
+   both panels to breathe (left ~520px, right ~600px after sidebar/padding). */
+.cv-layout,
+.cv-layout-wide { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1350px) {
+  .cv-layout { grid-template-columns: minmax(0, 520px) minmax(0, 1fr); }
+  .cv-layout-wide { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+}
+
+.cv-root {
+  /* Dither palette — neutral tarmac + vehicle colours that read in both themes */
+  --cv-top: #d9d9de;
+  --cv-left: #a9a9b1;
+  --cv-right: #c1c1c8;
+  --cv-dark: #5d5d66;
+  --cv-wallL: #8f8f98;
+  --cv-wallR: #b4b4bc;
+  --cv-floor: #e3e3e8;
+  --cv-grid: #cfcfd8;
+  --cv-road: #c8c8cf;
+  --cv-road-dark: #a5a5ad;
+  --cv-lane-line: #f5d442;
+  --cv-crosswalk: #d9d9de;
+  --cv-vehicle-n: #38bdf8;   /* north approach — accent */
+  --cv-vehicle-s: #6a5fc1;   /* south approach — purple */
+  --cv-vehicle-stalled: #f59e4c; /* stalled / obstructed — amber */
+  --cv-vehicle-wrong: #f87171;   /* wrong-way — red */
+  --cv-building: #b4b4bc;
+  --cv-building-dark: #8f8f98;
+}
+
+:root[data-theme="dark"] .cv-root {
+  --cv-top: #4a4f5c;
+  --cv-left: #2f333d;
+  --cv-right: #3b404c;
+  --cv-dark: #1c1f27;
+  --cv-wallL: #242832;
+  --cv-wallR: #313642;
+  --cv-floor: #1a1e28;
+  --cv-grid: #2a3040;
+  --cv-road: #2a3040;
+  --cv-road-dark: #1c2230;
+  --cv-lane-line: #fbbf24;
+  --cv-crosswalk: #4a4f5c;
+  --cv-vehicle-n: #38bdf8;
+  --cv-vehicle-s: #c08cf0;
+  --cv-vehicle-stalled: #f59e4c;
+  --cv-vehicle-wrong: #f87171;
+  --cv-building: #313642;
+  --cv-building-dark: #242832;
+}
+
+.cv-root #cv-wizard {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.cv-root #cv-wizard fieldset:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: .25rem;
+}
+
+.cv-root input,
+.cv-root select,
+.cv-root textarea {
+  box-sizing: border-box;
+  font-size: 1rem;
+  line-height: 1.45;
+  min-height: 2.75rem;
+}
+
+.cv-root input[type="text"],
+.cv-root input[type="email"],
+.cv-root input[type="password"],
+.cv-root input[type="number"],
+.cv-root input[type="url"],
+.cv-root input[type="search"],
+.cv-root select,
+.cv-root textarea {
+  width: 100%;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  text-overflow: clip;
+}
+
+.cv-root textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+  field-sizing: content;
+}
+
+.cv-root select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%236a7283' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M1.5 4.5 6 9l4.5-4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right .75rem center;
+  padding-right: 2rem;
+}
+
+/* Scene SVG fills */
+.cv-root .t { fill: var(--cv-top); }
+.cv-root .l { fill: var(--cv-left); }
+.cv-root .r { fill: var(--cv-right); }
+.cv-root .d { fill: var(--cv-dark); }
+.cv-root #cv-scene text { font-family: var(--font-mono); }
+.cv-root .road-surface { fill: var(--cv-road); }
+.cv-root .road-dark { fill: var(--cv-road-dark); }
+.cv-root .lane-line { stroke: var(--cv-lane-line); stroke-width: 2; stroke-dasharray: 10 7; fill: none; opacity: .85; }
+.cv-root .crosswalk-stripe { fill: var(--cv-crosswalk); opacity: .7; }
+.cv-root .building-top { fill: var(--cv-building); }
+.cv-root .building-side { fill: var(--cv-building-dark); }
+
+/* Vehicle styles */
+.cv-root .vehicle { transition: transform .4s var(--ease), opacity .3s var(--ease); }
+.cv-root .vehicle-stalled .body { fill: var(--cv-vehicle-stalled); }
+.cv-root .vehicle-wrong .body { fill: var(--cv-vehicle-wrong); }
+.cv-root .vehicle-normal .body { fill: var(--cv-vehicle-n); }
+.cv-root .vehicle-south .body { fill: var(--cv-vehicle-s); }
+
+/* Alert overlays */
+.cv-root .alert-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cv-pulse 1.5s ease-out infinite;
+}
+@keyframes cv-pulse {
+  0% { transform: scale(1); opacity: .8; }
+  100% { transform: scale(2.5); opacity: 0; }
+}
+
+/* Flow animation on approach lanes */
+.cv-root .traffic-flow {
+  stroke-dasharray: 8 6;
+  animation: cv-flow 1s linear infinite;
+}
+@keyframes cv-flow {
+  to { stroke-dashoffset: -14; }
+}
+
+/* Zone dim/highlight */
+.cv-root .zone { transition: opacity .35s var(--ease); }
+
+/* Chip selector */
+.cv-chip {
+  border: 1px solid var(--c-line-strong);
+  border-radius: 999px;
+  padding: .35rem .78rem;
+  font-family: var(--font-body);
+  font-size: .82rem;
+  line-height: 1.25;
+  font-weight: 600;
+  background: var(--c-surface);
+  color: var(--c-text);
+  cursor: pointer;
+  transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease);
+}
+.cv-chip:hover { background: var(--c-surface-2); }
+.cv-chip[aria-pressed="true"] {
+  background: var(--c-accent-soft);
+  border-color: var(--c-accent);
+  color: var(--c-accent);
+  font-weight: 700;
+}
+
+/* Simulation stage buttons */
+.cv-sim-btn {
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+  padding: .3rem .7rem;
+  font-family: var(--font-body);
+  font-size: .75rem;
+  font-weight: 600;
+  color: var(--c-text-3);
+  background: var(--c-bg);
+  cursor: pointer;
+  transition: border-color .15s var(--ease), background-color .15s var(--ease), color .15s var(--ease);
+}
+.cv-sim-btn:hover { border-color: var(--c-line-strong); color: var(--c-text); }
+.cv-sim-btn.active {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+  color: var(--c-accent);
+  font-weight: 700;
+}
+
+/* Step nav — flex wrap gives even rows and avoids grid orphan gaps */
+.cv-step-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-bottom: .75rem;
+}
+
+/* Step buttons */
+.cv-step-btn {
+  flex: 1 1 calc(50% - .25rem);
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-md, 10px);
+  padding: .55rem .65rem;
+  text-align: left;
+  background: var(--c-bg);
+  color: var(--c-text-2);
+  font-family: var(--font-body);
+  font-size: .8rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color .15s var(--ease), background-color .15s var(--ease), color .15s var(--ease);
+}
+.cv-step-btn:hover { border-color: var(--c-line-strong); color: var(--c-text); }
+.cv-step-btn[aria-current="step"] {
+  border-color: var(--c-accent);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font-weight: 700;
+  box-shadow: var(--shadow-1);
+}
+.cv-step-num {
+  font-family: var(--font-mono);
+  font-size: .65rem;
+  font-weight: 600;
+  color: var(--c-text-3);
+  flex-shrink: 0;
+}
+.cv-step-btn[aria-current="step"] .cv-step-num { color: var(--c-accent); }
+
+@media (min-width: 640px) {
+  .cv-step-btn { flex: 1 1 calc(33.333% - .34rem); }
+}
+
+@media (min-width: 1024px) {
+  .cv-step-btn { flex: 1 1 0; font-size: .875rem; padding: .55rem .75rem; gap: .5rem; }
+  .cv-step-num { font-size: .6875rem; }
+}
+
+/* JSON syntax highlight */
+.cv-root .json .k { color: var(--c-accent); }
+.cv-root .json .s { color: var(--c-ok); }
+
+/* Timeline entries */
+.cv-tl-entry {
+  display: flex;
+  gap: .75rem;
+  padding: .625rem .875rem;
+  border: 1px solid var(--c-line);
+  border-radius: 10px;
+  background: var(--c-bg);
+  transition: border-color .15s var(--ease);
+}
+.cv-tl-entry:hover { border-color: var(--c-line-strong); }
+.cv-tl-time {
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  color: var(--c-text-3);
+  flex-shrink: 0;
+  min-width: 4.5rem;
+}
+.cv-tl-body { font-size: .875rem; color: var(--c-text); }
+.cv-tl-stage {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: .68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  padding: .15rem .45rem;
+  border-radius: 4px;
+  margin-right: .4rem;
+}
+.cv-tl-stage.monitor { background: var(--c-accent-soft); color: var(--c-accent); }
+.cv-tl-stage.detect { background: var(--c-warn-soft); color: var(--c-warn); }
+.cv-tl-stage.coordinate { background: var(--c-bad-soft); color: var(--c-bad); }
+.cv-tl-stage.resolve { background: var(--c-ok-soft); color: var(--c-ok); }
+
+/* Scene key tiles */
+.cv-key-tile {
+  min-width: 0;
+  border: 1px solid var(--c-line);
+  border-radius: 8px;
+  padding: .5rem .6rem;
+  background: var(--c-bg);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.cv-key-tile.alert {
+  border-color: var(--c-warn-line);
+  background: var(--c-warn-soft);
+}
+.cv-key-tile.clear {
+  border-color: var(--c-ok-line);
+  background: var(--c-ok-soft);
+}
+
+.cv-reading-tile {
+  min-width: 0;
+  border-radius: 8px;
+  border-width: 1px;
+  padding: .5rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-root .alert-pulse,
+  .cv-root .traffic-flow,
+  .cv-root .vehicle {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* ---------- Interactive HUD dashboard ---------- */
+
+/* REC dot */
+.cv-rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: cv-rec-blink 1.6s ease-in-out infinite;
+}
+@keyframes cv-rec-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* Camera feed canvas */
+.cv-hud-camera canvas {
+  display: block;
+  background: #0d1117;
+  border: 1px solid var(--c-line);
+  aspect-ratio: 16 / 9;
+  height: auto;
+}
+
+/* Camera view buttons */
+.cv-cam-btn {
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+  padding: .2rem .55rem;
+  font-family: var(--font-body);
+  font-size: .68rem;
+  font-weight: 600;
+  color: var(--c-text-3);
+  background: var(--c-bg);
+  cursor: pointer;
+  transition: border-color .15s var(--ease), color .15s var(--ease), background .15s var(--ease);
+}
+.cv-cam-btn:hover { border-color: var(--c-line-strong); color: var(--c-text); }
+.cv-cam-btn.active {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+  color: var(--c-accent);
+  font-weight: 700;
+}
+
+/* Widget toggle buttons */
+.cv-widget-btn {
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+  padding: .12rem .5rem;
+  font-family: var(--font-mono);
+  font-size: .6rem;
+  font-weight: 600;
+  color: var(--c-text-3);
+  background: var(--c-bg);
+  cursor: pointer;
+  transition: border-color .15s var(--ease), color .15s var(--ease);
+}
+.cv-widget-btn:hover { border-color: var(--c-line-strong); color: var(--c-text); }
+.cv-widget-btn[aria-pressed="true"] {
+  border-color: var(--c-accent);
+  color: var(--c-accent);
+  font-weight: 700;
+}
+
+/* Speed gauge track */
+.cv-gauge-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--c-line);
+  overflow: hidden;
+}
+.cv-gauge-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--c-ok);
+  transition: width .6s var(--ease), background-color .3s var(--ease);
+}
+
+/* Queue bars */
+.cv-queue-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--c-line);
+  transition: background-color .3s var(--ease);
+}
+.cv-queue-bar.active { background: var(--c-warn); }
+.cv-queue-bar.danger { background: var(--c-bad); }
+
+/* HUD clock */
+.cv-hud-clock {
+  padding: .15rem .5rem;
+  border-radius: 4px;
+  border: 1px solid var(--c-line);
+}
+
+/* Camera overlay labels */
+.cv-cam-overlay {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  fill: rgba(255, 255, 255, 0.75);
+}
+.cv-cam-overlay-bg {
+  fill: rgba(0, 0, 0, 0.55);
+  rx: 4;
+}
+
+/* HUD widget hover */
+.cv-hud-widget {
+  transition: border-color .2s var(--ease);
+}
+.cv-hud-widget:hover {
+  border-color: var(--c-line-strong);
+}

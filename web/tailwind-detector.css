@@ -1,0 +1,24 @@
+@import "tailwindcss" source(none);
+@source "projects/templates/projects/detector_discovery.html";
+@source "projects/templates/projects/challenge_vehicles.html";
+@source "projects/static/projects/detector-discovery.js";
+
+@theme inline {
+  --color-a-bg: var(--c-bg);
+  --color-a-surface: var(--c-surface);
+  --color-a-s2: var(--c-surface-2);
+  --color-a-text: var(--c-text);
+  --color-a-muted: var(--c-text-2);
+  --color-a-line: var(--c-line);
+  --color-a-accent: var(--c-accent);
+  --color-a-accent-soft: var(--c-accent-soft);
+  --color-a-on-accent: var(--c-on-accent);
+  --color-a-ok: var(--c-ok);
+  --color-a-warn: var(--c-warn);
+  --color-a-warn-soft: var(--c-warn-soft);
+  --color-a-warn-line: var(--c-warn-line);
+  --color-a-bad: var(--c-bad);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
+}

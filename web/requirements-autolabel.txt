@@ -1,0 +1,50 @@
+# Only the ML workers need these (autolabel_worker, train_worker, and inference_worker for torch models);
+# the web process never imports them.
+# Versions below are the ones the SAM + CLIP pipeline and the torchvision reference training backend
+# were exercised with. torchvision 0.24.1 is the release built against torch 2.9.1.
+numpy==2.5.5
+torch==2.9.1
+torchvision==0.24.1
+transformers==5.24.0
+
+# Opt-in D-FINE training backend ("dfine-coco", projects/training/dfine.py). It runs on the four pins above and needs
+# exactly ONE more package: scipy, because transformers' Hungarian matcher (used by the D-FINE training loss)
+# raises "RTDetrHungarianMatcher requires the scipy library" without it. Not needed: timm, accelerate (checked), and torchvision is not touched by this backend (the D-FINE
+# training tests pass with torchvision blocked; the torchvision backend still needs it).
+# Exercised on Python 3.14.4 in a venv with numpy 2.3.2 (the version its install log shows), NOT with the numpy pin above:
+# numpy==2.5.5 has no cp314 wheel on the index used, and the other worker venv here that reports 2.1.3 on Python 3.14.4
+# was compiled from source on that machine (wheel tag macosx_27_0), not installed from a published wheel. On Python 3.14
+# the numpy pin above may therefore need raising (2.3.2 is the version that was seen to work). scipy 1.18.1 requires
+# numpy>=2.0,<2.8, so it fits both. Licence: BSD-3-Clause; its macOS wheels
+# also bundle libgfortran (GPL-3.0-or-later WITH GCC-exception-3.1) and libquadmath (LGPL-2.1-or-later): list it in
+# docs/LICENSE_AUDIT.md before shipping.
+scipy==1.18.1
+
+# Audio classification backend ("audio-wav-cnn", projects/training/audio_wav.py; added 2026-11-19).
+# onnxruntime enables ONNX inference; PyTorch's ONNX exporter also needs the `onnx` package.
+# Without onnxruntime, the backend saves a torch state-dict artifact and predicts through torch.
+# Not needed: librosa (mel features use numpy directly), soundfile (WAV validation uses stdlib `wave`).
+# Licences: onnx Apache-2.0; onnxruntime MIT. See docs/LICENSE_AUDIT.md.
+onnx==1.20.1
+onnxruntime==1.32.0
+
+# Handwriting OCR backend ("ocr-trocr", projects/training/ocr_trocr.py; added 2026-11-19). Runs on the pins above
+# (torch, transformers) plus Pillow from web/requirements.txt; needs NOTHING new: the fine-tuning loop is Athena's
+# own code over transformers' TrOCRProcessor / VisionEncoderDecoderModel. The base weights
+# (microsoft/trocr-small-handwritten, licence not verified on re-check 2026-11-19 — weights not cleared; see docs/LICENSE_AUDIT.md §5, about 258 MB) are downloaded at runtime, not from pip:
+# admin-gated by the same "Ready-made model downloads" switch as every ready-made model, fetched from
+# huggingface.co/*.hf.co only, cached under <data home>/models/pretrained/trocr/. Nothing to add here.
+#
+# Excel-reading half of the tabular-prediction backend ("tabular-sklearn", projects/training/tabular_sklearn.py;
+# added 2026-11-19). pandas reads .csv tables on its own; reading an .xlsx workbook (pd.read_excel) needs openpyxl
+# as the engine, and NOTHING else in this tree imports it (checked 2026-11-19): CSV table training, the other four
+# backends and the web process all run without it. Without openpyxl an .xlsx run fails in plain words at the read
+# step, telling the operator to install it or upload a CSV. Licence: MIT (read from the installed
+# openpyxl-3.1.5.dist-info METADATA, which says `License: MIT` and carries the MIT classifier; the dist-info also
+# ships LICENCE.rst, the same text). Its one transitive, et-xmlfile (MIT), comes with it. Listed in
+# THIRD_PARTY_NOTICES.md and docs/LICENSE_AUDIT.md (addendum 2026-11-19).
+openpyxl==3.1.5
+
+# PENDING (do not add yet): the tabular-prediction slice (in flight, not on main) is expected to need
+# scikit-learn (BSD-3-Clause), pandas (BSD-3-Clause) and joblib (BSD-3-Clause). Nothing in this tree imports them
+# today (checked 2026-11-19); add pins here and rows in docs/LICENSE_AUDIT.md only when that slice lands.

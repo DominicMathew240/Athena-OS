@@ -1,0 +1,94 @@
+{% load static athena_ui %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6f8">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>Who can do what · Athena console</title>
+  <link rel="icon" type="image/png" href="{% static 'projects/brand/athena-mark-32.png' %}">
+  <script src="{% static 'projects/theme.js' %}"></script>
+  <link rel="stylesheet" href="{% static 'projects/console.css' %}">
+  <link rel="stylesheet" href="{% static 'projects/access.css' %}">
+  <link rel="stylesheet" href="{% static 'projects/app.css' %}">
+</head>
+<body {% include 'projects/_access_attrs.html' %}>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <div class="a-shell">
+    {% include 'projects/_sidebar.html' with nav='access' %}
+    <main class="a-main" id="main" tabindex="-1">
+      <div class="a-wrap">
+      {% include "projects/components/_page_head.html" with eyebrow="Settings" eyebrow_dot=True title="Who can do what" lead="Give each person a role for the whole console, or for one project only. A role on a project replaces their console-wide role on that project and nowhere else." %}
+      <noscript><p class="notice" data-open="true">This page needs JavaScript to work. Turn it on in your browser and reload.</p></noscript>
+      <p class="access-status" id="access-status" role="status" aria-live="polite"></p>
+
+      <section class="panel access-panel" aria-labelledby="roles-heading">
+        <h2 id="roles-heading">The four roles</h2>
+        <p class="panel-intro">Each role can do everything the one before it can. Superusers can do everything and cannot be given a role.</p>
+        <dl class="role-key" id="role-key"></dl>
+        <p class="field-help" id="unassigned-note"></p>
+      </section>
+
+      <section class="panel access-panel" aria-labelledby="people-heading">
+        <h2 id="people-heading">People</h2>
+        <p class="panel-intro">A change takes effect on the person’s next click. Every change is written to the record below.</p>
+        <div class="access-find">
+          <label for="people-search">Find a person<input id="people-search" type="search" autocomplete="off" placeholder="Start typing a username"></label>
+          <p class="field-help" id="people-count" aria-live="polite"></p>
+        </div>
+        <ul class="people" id="people" aria-label="People and their roles"></ul>
+        <p class="field-help" id="people-empty" hidden>Nobody matches that search.</p>
+      </section>
+
+      <section class="panel access-panel" aria-labelledby="record-heading">
+        <h2 id="record-heading">Record of role changes</h2>
+        <p class="panel-intro">Newest first. This record cannot be edited or deleted. Names shown here are looked up today; the record keeps a permanent reference for each person.</p>
+        <div class="access-find access-filters">
+          <label for="record-project">Project<select id="record-project"><option value="">All changes</option></select></label>
+          <label for="record-person">Person<select id="record-person"><option value="">Everyone</option></select></label>
+        </div>
+        <div class="table-wrap">
+          <table class="record-table" aria-label="Role changes, newest first">
+            <thead><tr><th scope="col">When</th><th scope="col">Person</th><th scope="col">Where</th><th scope="col">Change</th><th scope="col">Made by</th></tr></thead>
+            <tbody id="record-rows"></tbody>
+          </table>
+        </div>
+        <p class="field-help" id="record-empty" hidden>No role has been changed yet.</p>
+        <div class="access-more"><button class="secondary" id="record-more" type="button" hidden>Show older changes</button><span class="field-help" id="record-count"></span></div>
+      </section>
+
+      <section class="panel access-panel" id="ready-made-model-downloads" aria-labelledby="downloads-heading" tabindex="-1">
+        <h2 id="downloads-heading">Ready-made model downloads</h2>
+        <p class="panel-intro">Teaching works best when it starts from a ready-made model, and that model has to be downloaded once. This switch says whether the teaching helper may download it. The console itself never downloads anything.</p>
+        <p class="downloads-state" id="downloads-state" role="status" aria-live="polite" data-tone="">Loading this setting…</p>
+        <p class="field-help" id="downloads-source"></p>
+        <p class="field-help" id="downloads-precedence"></p>
+        <details class="snapshot-details downloads-licence" id="downloads-licence" hidden>
+          <summary>Read the licence text</summary>
+          <div class="downloads-licence-body" id="downloads-licence-body"></div>
+        </details>
+        <form class="downloads-form" id="downloads-form" novalidate aria-labelledby="downloads-form-heading" hidden>
+          <fieldset class="downloads-choice" id="downloads-fields">
+            <legend id="downloads-form-heading">Should the teaching helper be allowed to download ready-made models?</legend>
+            <label class="inline-check" for="downloads-off"><input id="downloads-off" type="radio" name="downloads-allow" value="off" autocomplete="off"><span>No, keep downloads switched off</span></label>
+            <label class="inline-check" for="downloads-on"><input id="downloads-on" type="radio" name="downloads-allow" value="on" autocomplete="off"><span>Yes, allow downloads</span></label>
+            <div class="downloads-on-only" id="downloads-on-only" hidden>
+              <label class="inline-check" for="downloads-ack"><input id="downloads-ack" type="checkbox" autocomplete="off"><span>I have read the licence text above. A ready-made model has its own terms, and I will ask a lawyer before anyone uses a result commercially.</span></label>
+            </div>
+            <label class="downloads-note" for="downloads-note"><span id="downloads-note-label">Note for the record</span><textarea id="downloads-note" rows="2" maxlength="300" autocomplete="off" aria-describedby="downloads-note-help"></textarea><span class="field-help" id="downloads-note-help"></span></label>
+          </fieldset>
+          <p class="form-error" id="downloads-error" role="alert"></p>
+          <div class="form-actions"><button class="primary" id="downloads-save" type="submit" disabled>Save this choice</button><button class="secondary" id="downloads-reload" type="button" hidden>Show the current setting</button></div>
+          <p class="field-help" id="downloads-save-help"></p>
+        </form>
+        <p class="gate-note" id="downloads-reason" hidden></p>
+        <p class="field-help" id="downloads-last" aria-live="polite"></p>
+      </section>
+      </div>
+    </main>
+  </div>
+  <script src="{% static 'projects/ui_common.js' %}"></script>
+  <script src="{% static 'projects/app.js' %}"></script>
+  <script src="{% static 'projects/access.js' %}" defer></script>
+</body>
+</html>

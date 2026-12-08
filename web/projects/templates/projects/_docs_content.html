@@ -1,0 +1,442 @@
+{% load athena_ui %}
+{% if request.user.is_authenticated %}
+  {% url 'inspect-new' as docs_cta_url %}
+  {% include "projects/components/_page_head.html" with eyebrow="Documentation" eyebrow_dot=True title="Athena OS Docs Wiki" lead="Guides for running visual inspections, building custom models without code, managing team roles, and exploring the multimodal platform roadmap." action_url=docs_cta_url action_label="New inspection" action_icon="plus" action_primary=True action_needs="label" action_testid="docs-new-inspection-button" %}
+{% else %}
+  {% url 'login' as login_url %}
+  {% include "projects/components/_page_head.html" with eyebrow="Documentation" eyebrow_dot=True title="Athena OS Docs Wiki" lead="Guides for running visual inspections, building custom models without code, managing team roles, and exploring the multimodal platform roadmap." action_url=login_url action_label="Sign in to inspect" action_icon="arrow" action_primary=True action_testid="docs-new-inspection-button" %}
+{% endif %}
+
+<div class="wiki-toolbar a-card a-card--pad" data-testid="docs-toolbar">
+  <div class="searchbox wiki-search">
+    {% icon "search" 18 %}
+    <label class="a-sr" for="wiki-search">Search the docs wiki</label>
+    <input class="a-input" id="wiki-search" type="search" placeholder="Search steps, e.g. region, acoustic, OCR, Wave 1, quality gates…" autocomplete="off" data-testid="docs-search-input">
+    <button class="a-btn a-btn--sm a-btn--ghost" id="wiki-clear" type="button" hidden data-testid="docs-search-clear">Clear</button>
+  </div>
+  <div class="seg wiki-audience" role="group" aria-label="Filter by who is using Athena" id="wiki-audience">
+    <button type="button" aria-pressed="true" data-audience="all" data-testid="docs-filter-all">All guides</button>
+    <button type="button" aria-pressed="false" data-audience="operator" data-testid="docs-filter-operator">Operators</button>
+    <button type="button" aria-pressed="false" data-audience="trainer" data-testid="docs-filter-trainer">Trainers</button>
+    <button type="button" aria-pressed="false" data-audience="admin" data-testid="docs-filter-admin">Admins &amp; devs</button>
+  </div>
+  <p class="a-muted a-small wiki-count" id="wiki-count" role="status" aria-live="polite"></p>
+</div>
+
+<div class="wiki-grid">
+  <aside class="wiki-toc-wrap" aria-label="Table of contents">
+    <nav class="a-card a-card--pad wiki-toc" id="wiki-toc" data-testid="docs-toc">
+      <p class="a-eyebrow">Contents</p>
+      <ol class="wiki-toc-list">
+        <li><a href="#overview" data-toc="overview">00 · How Athena OS works</a></li>
+        <li><a href="#setup-signin" data-toc="setup-signin">01 · First-run setup &amp; sign-in</a></li>
+        <li><a href="#connect-ai" data-toc="connect-ai">02 · Connect your AI model</a></li>
+        <li><a href="#run-inspection" data-toc="run-inspection">03 · Run a visual inspection</a></li>
+        <li><a href="#regions-reports" data-toc="regions-reports">04 · Mark regions &amp; read reports</a></li>
+        <li><a href="#custom-detectors" data-toc="custom-detectors">05 · Build a custom detector</a></li>
+        <li><a href="#operations" data-toc="operations">06 · People counting operations</a></li>
+        <li><a href="#check-screens" data-toc="check-screens">07 · Check screens &amp; improve loop</a></li>
+        <li><a href="#access-roles" data-toc="access-roles">08 · Team access &amp; roles</a></li>
+        <li><a href="#cli-sdk" data-toc="cli-sdk">09 · CLI, SDK &amp; connectors</a></li>
+        <li><a href="#faq" data-toc="faq">10 · Frequently asked questions</a></li>
+        <li><a href="#multimodal-roadmap" data-toc="multimodal-roadmap">11 · Multimodal capability roadmap</a></li>
+        <li><a href="#delivery-waves" data-toc="delivery-waves">12 · Delivery waves &amp; quality gates</a></li>
+      </ol>
+    </nav>
+  </aside>
+
+  <div class="wiki-body" id="wiki-body" data-testid="docs-sections">
+    <p class="a-card a-card--pad wiki-empty" id="wiki-empty" hidden>No wiki sections match your search. Clear the filter to see every step-by-step guide.</p>
+
+    <article class="a-card a-card--pad wiki-section" id="overview" data-audience="all operator trainer admin" data-keywords="overview workflow vision language model custom detector quick start multimodal no-code positioning six steps lifecycle">
+      <header class="wiki-sec-head">
+        <div>
+          <p class="a-eyebrow"><b>00</b> Overview</p>
+          <h2 class="a-h2">How Athena OS works</h2>
+        </div>
+        <span class="a-tag">Teach AI what matters to your world</span>
+      </header>
+      <p>Athena OS is an open-source, self-hostable AI training and inspection platform designed so teams without a machine learning background can build, train, evaluate, improve and deploy models on their own data. While image object detection is the primary verified local workflow today, the platform centers the training task rather than the camera or file format.</p>
+      <div class="wiki-cards">
+        <div class="wiki-mini">
+          <h3>{% icon "sparkle" 18 %}1. Instant visual inspections</h3>
+          <p>Ask a question in plain words, add up to 6 photos or a short video, and get a plain-language report with verdicts, counts, marked regions, and next steps. No training data needed.</p>
+          <a class="a-btn a-btn--sm" href="{% url 'inspect-new' %}">Start an inspection{% icon "arrow" 16 %}</a>
+        </div>
+        <div class="wiki-mini">
+          <h3>{% icon "detector" 18 %}2. No-code custom model training</h3>
+          <p>Follow six consistent steps across supported modalities: choose a goal, add examples, teach with labels, train the model, test against reality, and use and improve safely.</p>
+          <a class="a-btn a-btn--sm" href="{% url 'dashboard' %}">Open custom projects{% icon "arrow" 16 %}</a>
+        </div>
+        <div class="wiki-mini">
+          <h3>{% icon "activity" 18 %}3. People counting operations</h3>
+          <p>For questions a photo cannot answer — how many people crossed a line — save a private counting setup from recorded video. Being built now; counting is not available yet.</p>
+          <a class="a-btn a-btn--sm" href="{% url 'operations-page' %}">Open people counting{% icon "arrow" 16 %}</a>
+        </div>
+      </div>
+      <p><strong>Shared lifecycle across every modality:</strong> Project, Task, Observation, Annotation, Dataset Version, Training Run, Model Version, Evaluation, Deployment, and Feedback.</p>
+    </article>
+
+    <article class="a-card a-card--pad wiki-section" id="setup-signin" data-audience="all operator admin" data-keywords="setup onboarding admin account login sign in theme control room dark mode">
+      <header class="wiki-sec-head">
+        <div>
+          <p class="a-eyebrow"><b>01</b> Getting started</p>
+          <h2 class="a-h2">First-run setup &amp; sign-in</h2>
+        </div>
+        <span class="a-tag">Admins &amp; operators</span>
+      </header>
+      <ol class="wiki-steps">
+        <li><strong>Complete first-run onboarding:</strong> On a brand-new install with no users yet, visiting the app opens the guided setup screen (<span class="a-mono">/setup/</span>). Enter the first administrator email, username, and password.</li>
+        <li><strong>Pick your starting AI option:</strong> During setup, choose <strong>Local Qwen (Ollama)</strong> (defaults to <span class="a-mono">http://127.0.0.1:11434/v1</span>), enter a <strong>Custom AI</strong> endpoint, or select <strong>Skip for now</strong> and configure it later in settings.</li>
+        <li><strong>Sign in anytime:</strong> Returning users sign in at <span class="a-mono">/login/</span>. Repeated failed sign-in attempts temporarily lock out the IP/username to protect your server.</li>
+        <li><strong>Switch workspace theme:</strong> Use <strong>Control-room mode</strong> at the bottom of the left sidebar to toggle between the bright day theme and the dark control-room theme.</li>
+      </ol>
+    </article>
+
+    <article class="a-card a-card--pad wiki-section" id="connect-ai" data-audience="operator admin" data-keywords="ai model settings qwen ollama vllm openai gemini openrouter lm studio api key endpoint">
+      <header class="wiki-sec-head">
+        <div>
+          <p class="a-eyebrow"><b>02</b> AI configuration</p>
+          <h2 class="a-h2">Connect your AI model</h2>
+        </div>
+        <a class="a-btn a-btn--sm" href="{% url 'ai-settings' %}">Open AI model{% icon "arrow" 16 %}</a>
+      </header>
+      <p>Before running an instant inspection, Athena needs a vision-language model (a model that can read images). The status dot next to <strong>AI model</strong> in the sidebar turns green when it is answering.</p>
+      <ol class="wiki-steps">
+        <li><strong>Open AI model settings:</strong> Click <strong>AI model</strong> in the sidebar (<span class="a-mono">/settings/ai</span>).</li>
+        <li><strong>Choose Built-in Qwen or Your own AI:</strong>
+          <ul>
+            <li><strong>Built-in Qwen:</strong> Uses the organisation-wide server configured by your Athena administrator. Click <strong>Test the built-in model</strong> to verify it responds.</li>
+            <li><strong>Your own AI:</strong> Connect any OpenAI-compatible <span class="a-mono">/v1/chat/completions</span> vision service (OpenAI, Gemini, OpenRouter, Ollama, vLLM, or LM Studio). Pick a preset or enter the base URL and model name.</li>
+          </ul>
+        </li>
+        <li><strong>Test &amp; save:</strong> Click <strong>Test connection</strong> first, then <strong>Save and use this AI</strong>. API keys are stored encrypted on the Athena server and are never shown back in full.</li>
+      </ol>
+      <div class="a-note">{% icon "lock" 18 %}<p>Your pictures are sent only to the AI connection you select. With local Ollama or a self-hosted vLLM/Qwen server, images never leave your network.</p></div>
+    </article>
+
+    <article class="a-card a-card--pad wiki-section" id="run-inspection" data-audience="operator" data-keywords="new inspection template corrosion parking footfall ppe video frames upload photo">
+      <header class="wiki-sec-head">
+        <div>
+          <p class="a-eyebrow"><b>03</b> Inspections</p>
+          <h2 class="a-h2">Run a visual inspection</h2>
+        </div>
+        <a class="a-btn a-btn--sm" href="{% url 'inspect-new' %}">New inspection{% icon "arrow" 16 %}</a>
+      </header>
+      <ol class="wiki-steps">
+        <li><strong>Choose what to check:</strong> On <a href="{% url 'home' %}">Home</a> or <a href="{% url 'inspect-new' %}">New inspection</a>, pick a ready-made visual question (such as <em>Parking occupancy</em>, <em>Store foot traffic</em> as a snapshot question, <em>Corrosion check</em>, or <em>Safety gear (PPE)</em>) or write your own. Parking and people templates interpret visible pictures; they are not live occupancy or footfall monitors.</li>
+        <li><strong>Add photos or a short video:</strong>
+          <ul>
+            <li><strong>Photos tab:</strong> Drop up to 6 JPEG, PNG, or WebP images (max 20 MB each).</li>
+            <li><strong>Video tab:</strong> Drop one MP4, WebM, or MOV clip. Athena automatically extracts 6 evenly spaced still frames in your browser. This is not a complete count of crossings; movements between frames can be missed. Live tracking and parking monitoring are not available in this inspection.</li>
+          </ul>
+        </li>
+        <li><strong>Optionally name &amp; run:</strong> Give the inspection a short name (or leave blank for an automatic title) and click <strong>Run inspection</strong>. Reports usually finish in 10–60 seconds and are saved even if you navigate away.</li>
+      </ol>
+    </article>
+
+    <article class="a-card a-card--pad wiki-section" id="regions-reports" data-audience="operator" data-keywords="region annotation box draw mark areas report verdict critical attention clear findings feedback rerun print">
+      <header class="wiki-sec-head">
+        <div>
+          <p class="a-eyebrow"><b>04</b> Regions &amp; reports</p>
+          <h2 class="a-h2">Mark regions &amp; read reports</h2>
+        </div>
+        <a class="a-btn a-btn--sm" href="{% url 'inspections-page' %}">All inspections{% icon "arrow" 16 %}</a>
+      </header>
+      <ol class="wiki-steps">
+        <li><strong>Mark specific areas (optional):</strong> Once you add a picture in Step 2 of <em>New inspection</em>, the <strong>Mark areas on the picture</strong> canvas appears. Click and drag to draw boxes around specific parking bays, pipe flanges, or shelves so Athena focuses on those exact regions.</li>
+        <li><strong>Read the verdict &amp; counts:</strong> Open any finished report from <a href="{% url 'inspections-page' %}">Inspections</a>. Every report shows a clear verdict (<strong>All clear</strong>, <strong>Needs attention</strong>, or <strong>Critical</strong>), key counts, and practical next steps.</li>
+        <li><strong>Inspect findings on the image:</strong> Click any numbered finding in the list to highlight its bounding box on the photo, or toggle <strong>Show marked areas</strong> to compare your own region boxes against Athena's findings.</li>
+        <li><strong>Filter, print, re-run, or rate:</strong> Use the verdict pills and search box on <a href="{% url 'inspections-page' %}">Inspections</a> to find past runs. Inside a report, rate accuracy with thumbs up/down, print it, or click <strong>Run again</strong>.</li>
+      </ol>
+    </article>
+
+    <article class="a-card a-card--pad wiki-section" id="custom-detectors" data-audience="trainer" data-keywords="custom detector project labels bounding box autolabel sam clip dataset snapshot coco yolo train teach approve rollback">
+      <header class="wiki-sec-head">
+        <div>
+          <p class="a-eyebrow"><b>05</b> Custom detectors</p>
+          <h2 class="a-h2">Build a custom detector</h2>
+        </div>
+        <a class="a-btn a-btn--sm" href="{% url 'dashboard' %}">Custom detectors{% icon "arrow" 16 %}</a>
+      </header>
+      <p>Each project in <a href="{% url 'dashboard' %}">Custom detectors</a> opens on an <strong>Overview</strong> checklist that highlights the single recommended next step and the role it needs:</p>
+      <ol class="wiki-steps">
+        <li><strong>Create a project &amp; define labels:</strong> Create an image project, then add or reorder your class labels in the <strong>Labels</strong> panel without writing code. Renaming a label updates existing boxes automatically.</li>
+        <li><strong>Import pictures &amp; draw boxes:</strong> Upload JPEG/PNG/WebP images. Draw bounding boxes with pointer or keyboard (50–400% zoom, pan, and 100-step undo/redo), or run <strong>Auto-label</strong> (SAM + CLIP via <span class="a-mono">autolabel_worker</span>) and accept, fix, or reject proposals marked <strong>Needs review</strong>.</li>
+        <li><strong>Make a training set:</strong> Open <strong>Make a training set</strong> to check readiness, freeze an immutable numbered snapshot (deterministic 80/10/10 train/val/test split with SHA-256 manifest), and download a <strong>COCO</strong> or <strong>YOLO</strong> zip.</li>
+        <li><strong>Teach the computer:</strong> Check picture health (box counts per label and near-duplicate warnings), pick <strong>Quick</strong> or <strong>Better</strong>, and start training (<span class="a-mono">train_worker</span>). Review the plain-language results card ("found X of Y" and missed pictures).</li>
+        <li><strong>Stage, approve, or roll back:</strong> Approvers move a trained model version to trial, approve it for production check screens, or roll back to an earlier version.</li>
+      </ol>
+    </article>
+
+    <article class="a-card a-card--pad wiki-section" id="operations" data-audience="all operator trainer" data-keywords="operations people counting recorded video line bays polygon bays parking draft site source release candidate preflight crossings footfall entrance">
+      <header class="wiki-sec-head">
+        <div>
+          <p class="a-eyebrow"><b>06</b> Operations</p>
+          <h2 class="a-h2">People counting operations</h2>
+        </div>
+        <a class="a-btn a-btn--sm" href="{% url 'operations-page' %}">People counting{% icon "arrow" 16 %}</a>
+      </header>
+      <p>Photo inspections answer “who is visible in these pictures?” from still frames — they cannot tell you how many people entered, because movement between frames is missed. An <strong>operation</strong> is the workflow for that: a private site and camera source, a counting line and named polygon bays drawn on the picture, and an immutable, versioned chain of parts that will eventually replay recorded video and count crossings. It is being built in the open, and the console says exactly what works today.</p>
+      <ol class="wiki-steps">
+        <li><strong>Where it lives:</strong> Open <strong>People counting</strong> in the sidebar (<span class="a-mono">/operations</span>). Every draft is private to its creator.</li>
+        <li><strong>Guided setup:</strong> Name the operation, add one private recording, draw and name a finite line with its two side labels and an explicit direction, draw named four-corner polygon bays with stable identities (supporting identity-preserving rename, fresh-ID duplicate, and 90-degree rotation remaps), mark a few human reference crossings, then pin the parts — the source view (with calibration), line and bay geometry, counting recipe, policy, screen, and an approved detector model. The guide saves as you go, guards unsaved bays and recording removal, resumes after a reload, and every geometry action also works from the keyboard.</li>
+        <li><strong>Is this server ready?</strong> The readiness list on the same page checks video decoding, private storage, the teaching and check-screen helpers, and the picture-reading model — each missing part names the person who can fix it and how. A recording with a stored clip also shows a view-health card: measured brightness day/night mix, frame gaps, an obstruction heuristic, and your own object-size estimate, each with an actionable next step.</li>
+        <li><strong>What a run does today:</strong> Launching a release bundle's execution queues a durable, supervised worker job. The worker verifies the pinned recording byte-for-byte, rebuilds a reproducible frame timeline, commits content-addressed events idempotently to the durable event ledger, and — when an approved detector is bound — runs that model on reference frames and tracks per-session objects, recording normalized detections, track summaries, and directional crossing episodes in the outcome. The outcome says plainly what ran and what did not: it is recorded replay analysis, not a live count; operator boards are not built yet, and no identity is claimed across gaps or sessions.</li>
+        <li><strong>Relationship to the rest of Athena:</strong> An approved <a href="{% url 'dashboard' %}">custom detector</a> is one of the parts an operation pins; <a href="{% url 'inspections-page' %}">photo inspections</a> remain the quick, no-training way to ask what is visible. Source credentials, when live cameras arrive, are stored encrypted with a key the server never returns; approved outbound destinations are allow-listed and nothing else is contacted.</li>
+      </ol>
+    </article>
+
+    <article class="a-card a-card--pad wiki-section" id="check-screens" data-audience="operator trainer" data-keywords="check screen setup slug operator feedback improve loop corrections import">
+      <header class="wiki-sec-head">
+        <div>
+          <p class="a-eyebrow"><b>07</b> Deployment &amp; feedback</p>
+          <h2 class="a-h2">Check screens &amp; improve loop</h2>
+        </div>
+      </header>
+      <ol class="wiki-steps">
+        <li><strong>Set up a check screen:</strong> From a project with an approved model, open <strong>Check screens</strong> (<span class="a-mono">/projects/&lt;id&gt;/check-screen/setup</span>) to create a dedicated operator screen with a shareable <span class="a-mono">/check/&lt;slug&gt;</span> link.</li>
+        <li><strong>Run live checks:</strong> Operators upload or capture a picture on the check screen (<span class="a-mono">inference_worker</span>) and confirm or correct the model's detections.</li>
+        <li><strong>Pull corrections back in (Improve loop):</strong> A Labeler opens <strong>Corrections from check screens</strong> inside the project to import operator-corrected pictures once as <strong>Needs review</strong> boxes—keeping lineage while never overwriting already-reviewed data.</li>
+      </ol>
+    </article>
+
+    <article class="a-card a-card--pad wiki-section" id="access-roles" data-audience="admin" data-keywords="access roles viewer labeler trainer approver administrator superuser audit log downloads">
+      <header class="wiki-sec-head">
+        <div>
+          <p class="a-eyebrow"><b>08</b> Governance</p>
+          <h2 class="a-h2">Team access &amp; roles</h2>
+        </div>
+        {% if athena_access.can_administer %}<a class="a-btn a-btn--sm" href="{% url 'access-page' %}">Open Access{% icon "arrow" 16 %}</a>{% endif %}
+      </header>
+      <p>Every write action in Athena OS is enforced on the server by role. Administrators (superusers) assign console-wide or per-project roles on the <strong>Access</strong> page (<span class="a-mono">/access</span>):</p>
+      <div class="wiki-table-wrap">
+        <table class="wiki-table">
+          <thead>
+            <tr><th scope="col">Role</th><th scope="col">What they can do</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Viewer</strong></td><td>Read inspections, projects, datasets, and docs; cannot create or modify records.</td></tr>
+            <tr><td><strong>Labeler</strong></td><td>Run inspections, connect personal AI settings, import images, draw/review boxes, and import check-screen corrections.</td></tr>
+            <tr><td><strong>Trainer</strong></td><td>Everything a Labeler can do, plus freeze dataset snapshots, start training runs, and configure check screens.</td></tr>
+            <tr><td><strong>Approver</strong></td><td>Everything a Trainer can do, plus stage, approve, and roll back model versions.</td></tr>
+            <tr><td><strong>Administrator</strong></td><td>Superuser access to assign roles, inspect the role-change audit log, and toggle ready-made model downloads.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="a-card a-card--pad wiki-section" id="cli-sdk" data-audience="admin" data-keywords="cli sdk python contracts worker autolabel train inference knowledge connectors">
+      <header class="wiki-sec-head">
+        <div>
+          <p class="a-eyebrow"><b>09</b> Automation &amp; workers</p>
+          <h2 class="a-h2">CLI, SDK &amp; workers</h2>
+        </div>
+      </header>
+      <p>Run background workers for custom detectors, or use the <span class="a-mono">athena</span> CLI and <span class="a-mono">athena_sdk</span> Python package to validate contracts and connect external scanners:</p>
+      <div class="wiki-cmd-list">
+        <div class="wiki-cmd">
+          <div>
+            <strong>Validate Core contracts &amp; run synthetic pipeline</strong>
+            <code data-cmd>athena validate-contracts &amp;&amp; athena run-example</code>
+          </div>
+          <button class="a-btn a-btn--sm" type="button" data-copy="athena validate-contracts &amp;&amp; athena run-example">{% icon "copy" 15 %}Copy</button>
+        </div>
+        <div class="wiki-cmd">
+          <div>
+            <strong>Index local markdown/text docs into the CLI knowledge library</strong>
+            <code data-cmd>athena knowledge add ./docs &amp;&amp; athena knowledge search "inspection"</code>
+          </div>
+          <button class="a-btn a-btn--sm" type="button" data-copy='athena knowledge add ./docs &amp;&amp; athena knowledge search "inspection"'>{% icon "copy" 15 %}Copy</button>
+        </div>
+        <div class="wiki-cmd">
+          <div>
+            <strong>Start console background workers (auto-label, train, inference)</strong>
+            <code data-cmd>python web/manage.py autolabel_worker</code>
+          </div>
+          <button class="a-btn a-btn--sm" type="button" data-copy="python web/manage.py autolabel_worker">{% icon "copy" 15 %}Copy</button>
+        </div>
+      </div>
+    </article>
+
+    <article class="a-card a-card--pad wiki-section" id="faq" data-audience="all operator trainer admin" data-keywords="faq questions answers privacy offline ollama custom model licence" itemscope itemtype="https://schema.org/FAQPage">
+      <header class="wiki-sec-head">
+        <div>
+          <p class="a-eyebrow"><b>10</b> FAQ</p>
+          <h2 class="a-h2">Frequently asked questions</h2>
+        </div>
+        <span class="a-tag">Quick answers</span>
+      </header>
+      <div class="wiki-faq">
+        <div class="wiki-faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+          <h3 itemprop="name">Can Athena OS run completely offline on my own server?</h3>
+          <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+            <p itemprop="text">Yes. Connect a local Ollama or vLLM vision server running Qwen (or another open-weight vision-language model) in AI model settings, and all images and reports stay inside your network.</p>
+          </div>
+        </div>
+        <div class="wiki-faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+          <h3 itemprop="name">What is the difference between an instant inspection and a custom detector?</h3>
+          <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+            <p itemprop="text">Instant inspections use a vision-language model to answer plain-language questions about up to 6 photos or a short video with zero training data. Custom detectors let you label your own images, freeze a dataset snapshot, and train a dedicated model for high-speed, repeatable check screens.</p>
+          </div>
+        </div>
+        <div class="wiki-faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+          <h3 itemprop="name">What image and video formats does Athena OS support?</h3>
+          <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+            <p itemprop="text">Instant inspections accept up to 6 JPEG, PNG, or WebP photos (up to 20 MB each) or one MP4, WebM, or MOV video clip (from which 6 evenly spaced frames are extracted automatically).</p>
+          </div>
+        </div>
+        <div class="wiki-faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
+          <h3 itemprop="name">How are API keys stored when I connect my own AI provider?</h3>
+          <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
+            <p itemprop="text">API keys are encrypted on the Athena server before being stored in the database and are never displayed back in full after saving.</p>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="a-card a-card--pad wiki-section" id="multimodal-roadmap" data-audience="all operator trainer admin" data-keywords="multimodal roadmap architecture vision acoustic audio ocr handwriting trocr tabular spreadsheets speech asr text nlp sensor time-series pose hand tracking video face fusion athena forge lab nodes domain packs">
+      <header class="wiki-sec-head">
+        <div>
+          <p class="a-eyebrow"><b>11</b> Product direction · 17 November 2026 review</p>
+          <h2 class="a-h2">Multimodal capability roadmap</h2>
+        </div>
+        <span class="a-tag">Proposed priorities</span>
+      </header>
+      <p>Athena OS is expanding from computer vision into a general-purpose, open-source, self-hostable AI training operating system. Instead of building separate silos per data format, every modality shares one workspace, one guided training engine, and one governance lifecycle. Proprietary services such as Athena Forge remain optional through compatible, versioned interfaces where licensing permits.</p>
+
+      <h3 class="wiki-subhead">Proposed architecture &amp; system responsibilities</h3>
+      <div class="wiki-table-wrap">
+        <table class="wiki-table">
+          <thead>
+            <tr><th scope="col">System</th><th scope="col">Responsibility</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Athena OS</strong></td><td>Open-source, self-hostable no-code model training platform and shared lifecycle across Vision, Audio, Language, Motion, Signals and Fusion.</td></tr>
+            <tr><td><strong>Athena Forge</strong></td><td>Advanced training engines, experiments, specialized algorithms and existing ML integrations (reused via compatible interfaces where licensing permits).</td></tr>
+            <tr><td><strong>Athena Lab</strong></td><td>Research, expert review, benchmarking, governance and release qualification.</td></tr>
+            <tr><td><strong>Athena Nodes</strong></td><td>Optional distributed CPU/GPU computing and job execution after integration tests.</td></tr>
+            <tr><td><strong>Domain Packs</strong></td><td>Reusable industry-specific tasks, datasets, evaluation rules and deployment templates.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="wiki-subhead">Verified development status vs recommendation</h3>
+      <p class="wiki-note">Updated 20 November 2026 after the Wave 0–2 slice merges. “Merged” below means code is on main with its test suite green in both the lean and ML environments — all on synthetic data, with model quality unmeasured and no real-user session run yet.</p>
+      <div class="wiki-table-wrap">
+        <table class="wiki-table">
+          <thead>
+            <tr><th scope="col">Component</th><th scope="col">Verified status</th><th scope="col">Recommendation</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Athena OS Core</strong></td><td>Wave 0 complete and merged: task/recipe registry, modality plugin interface, generic annotations and frozen dataset snapshots shared by every modality</td><td>Reuse and generalize</td></tr>
+            <tr><td><strong>Vision workflows</strong></td><td>30 of 65 tasks locally verified (T01–T09, T11–T31): private drafts and versioned release bundles, guided setup, durable supervised execution workers, reproducible frame timelines, bound-detector inference, per-session tracking, durable event ledger, bounded queues/checkpoints/gap accounting, directional crossing episodes, replay comparison, period/shift aggregates, guarded occupancy, accessible geometry editing, named four-corner polygon bays with stable identities, zones/disabled-bay capacity, bay-to-vehicle matching, temporal bay states, parking replay metrics, scale calibration, view health, credential protection. Live cameras (T10) and operator boards (T41+) remain open</td><td>Keep as a vision-specific workstream</td></tr>
+            <tr><td><strong>Vision detection (OS-VIS-001)</strong></td><td>Merged end to end: image projects, SAM+CLIP-assisted labeling, snapshots, real CPU training, evaluation, approval and check screens</td><td>Extend to segmentation (later)</td></tr>
+            <tr><td><strong>Audio classification (OS-AUD-001)</strong></td><td>Merged: WAV import, clip labels, <span class="a-mono">audio-wav-cnn</span> training with ONNX-or-torch artifacts, through the shared lifecycle</td><td>Industrial acoustic recipes later</td></tr>
+            <tr><td><strong>Handwriting OCR (OS-OCR-001)</strong></td><td>Merged: transcript annotations, <span class="a-mono">ocr-trocr</span> fine-tuning with CER/word-accuracy evaluation. Serving is backend-level; base-weight licensing is an open owner decision</td><td>Complete serving path</td></tr>
+            <tr><td><strong>Spreadsheet AI (OS-TAB-001)</strong></td><td>Merged: CSV/XLSX upload, target choice, <span class="a-mono">tabular-sklearn</span> training, unseen-row testing</td><td>Reuse its trainer</td></tr>
+            <tr><td><strong>Text classification (OS-NLP-001, half)</strong></td><td>Merged: strict CSV text datasets, <span class="a-mono">text-sklearn</span> (TF-IDF + logistic regression) with held-out evaluation. Named-entity recognition is out of scope so far</td><td>NER in a later slice</td></tr>
+            <tr><td><strong>Signal classification (OS-SIG-001, half)</strong></td><td>Merged: windowed time-series CSV, <span class="a-mono">signal-sklearn</span> (16 window statistics + logistic regression). Forecasting and anomaly detection are out of scope so far</td><td>Forecast/anomaly recipes later</td></tr>
+            <tr><td><strong>Speech recognition</strong></td><td>Not started in OS (local speech-to-text and Sarawak Malay ASR foundations exist in Forge)</td><td>Complete validated fine-tuning workflow</td></tr>
+            <tr><td><strong>Face recognition</strong></td><td>No verified end-to-end trainable biometric workflow</td><td>New, separately gated with consent &amp; subgroup checks</td></tr>
+            <tr><td><strong>Multimodal fusion</strong></td><td>Architecture concepts and contracts exist</td><td>Longer-term development (Wave 4)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="wiki-subhead">Complete model-training capability roadmap (proposed priorities)</h3>
+      <div class="wiki-table-wrap">
+        <table class="wiki-table">
+          <thead>
+            <tr><th scope="col">Modality</th><th scope="col">What users can train</th><th scope="col">Priority</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Computer Vision</strong></td><td>Image classification, detection, segmentation, defects and anomalies</td><td><span class="wiki-prio">P0</span></td></tr>
+            <tr><td><strong>Acoustic AI</strong></td><td>Sound events, equipment faults, unusual motor/bearing sounds</td><td><span class="wiki-prio">P0</span></td></tr>
+            <tr><td><strong>OCR</strong></td><td>Handwriting recognition (TrOCR), printed text and document extraction</td><td><span class="wiki-prio">P0</span></td></tr>
+            <tr><td><strong>Tabular AI</strong></td><td>Classification and prediction from Excel/CSV spreadsheets</td><td><span class="wiki-prio">P0</span></td></tr>
+            <tr><td><strong>Speech AI</strong></td><td>Transcription, commands, keywords and dialect adaptation</td><td><span class="wiki-prio">P1</span></td></tr>
+            <tr><td><strong>Text AI</strong></td><td>Document classification, named entities, text extraction</td><td><span class="wiki-prio">P1</span></td></tr>
+            <tr><td><strong>Sensor AI</strong></td><td>Anomaly detection and forecasting from time-series data</td><td><span class="wiki-prio">P1</span></td></tr>
+            <tr><td><strong>Human Pose &amp; Hand Tracking</strong></td><td>Body keypoints, ergonomic posture actions, hand landmarks and gestures</td><td><span class="wiki-prio wiki-prio--p2">P2</span></td></tr>
+            <tr><td><strong>Video AI</strong></td><td>Tracking, event recognition and sequence analysis</td><td><span class="wiki-prio wiki-prio--p2">P2</span></td></tr>
+            <tr><td><strong>Face AI</strong></td><td>Face detection, verification and controlled recognition (explicit consent &amp; retention controls)</td><td><span class="wiki-prio wiki-prio--p2">P2 — restricted</span></td></tr>
+            <tr><td><strong>Multimodal AI</strong></td><td>Models combining audio, video, thermal/RGB, text and sensor inputs</td><td><span class="wiki-prio wiki-prio--p3">P3</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="a-card a-card--pad wiki-section" id="delivery-waves" data-audience="all trainer admin" data-keywords="wave 0 wave 1 wave 2 wave 3 wave 4 os-core os-vis os-aud os-ocr os-tab os-asr os-nlp os-doc os-sig task list t01 t05 t65 quality gates metrics mAP WER event f1 OKS PCK priorities">
+      <header class="wiki-sec-head">
+        <div>
+          <p class="a-eyebrow"><b>12</b> Engineering execution &amp; governance</p>
+          <h2 class="a-h2">Delivery waves, task hierarchy &amp; quality gates</h2>
+        </div>
+        <span class="a-tag">Waves 0 to 4</span>
+      </header>
+      <p>The roadmap organizes delivery into five waves (indicative sequence, not committed release dates). <strong>Where the waves stand today (20 November 2026):</strong> Wave 0 is complete and merged; all four Wave 1 slices are merged with their suites green in two environments — but Wave 1's acceptance gate (clean-install, real-data training tests with nontechnical users) is not met, so no Wave 1 item is ticked; Wave 2 has three of its halves merged (text classification, signal classification, document-fields tables) with ASR and the NER/anomaly halves remaining open.</p>
+
+      <h3 class="wiki-subhead">Five delivery waves</h3>
+      <div class="wiki-table-wrap">
+        <table class="wiki-table">
+          <thead>
+            <tr><th scope="col">Wave</th><th scope="col">Horizon</th><th scope="col">Scope &amp; status</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Wave 0 — Shared foundation</strong></td><td>0–6 weeks</td><td><span class="a-mono">OS-CORE-001</span> to <span class="a-mono">006</span>: task/recipe registry, modality plugins, shared observation/dataset/annotation contracts, durable job recovery, model registry, universal guided workflow. <strong>Complete and merged.</strong></td></tr>
+            <tr><td><strong>Wave 1 — Multi-task MVP</strong></td><td>2–4 months</td><td><span class="a-mono">OS-VIS-001</span> (Vision detection), <span class="a-mono">OS-AUD-001</span> (Acoustic classifier), <span class="a-mono">OS-OCR-001</span> (Handwriting TrOCR), <span class="a-mono">OS-TAB-001</span> (Excel/CSV tabular prediction). <strong>All four slices merged</strong> — verification is synthetic-data only; the real-data + nontechnical-user acceptance gate is not met.</td></tr>
+            <tr><td><strong>Wave 2 — Language &amp; signals</strong></td><td>4–7 months</td><td><span class="a-mono">OS-ASR-001/002</span> (Speech dataset editor &amp; ASR fine-tuning), <span class="a-mono">OS-NLP-001</span> (Text/NER), <span class="a-mono">OS-DOC-001</span> (Document fields/tables), <span class="a-mono">OS-SIG-001</span> (Time-series), <span class="a-mono">OS-AUD-002</span> (Normal-only acoustic anomaly). <strong>Text classification, signal classification and the document-fields table slice merged</strong> (document fields are table extraction and per-field accuracy — CSV strictly, XLSX only where the server has the reader; no document classification, NER, PDF or OCR in it); ASR and the NER/anomaly halves remain open.</td></tr>
+            <tr><td><strong>Wave 3 — Motion &amp; operations</strong></td><td>7–10 months</td><td>Pose/keypoint annotation, gesture/action models, video event labeling, industry Domain Packs, operational dashboards, and consent-gated biometric verification. Open.</td></tr>
+            <tr><td><strong>Wave 4 — Multimodal &amp; edge</strong></td><td>10–15+ months</td><td>Synchronized cross-modal fusion (audio + vibration/temp, video + pose, thermal + RGB), modality ablations, qualified edge deployments and optional Athena Nodes. Open.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="wiki-subhead">Preserving &amp; reparenting tasks T01–T65</h3>
+      <div class="wiki-table-wrap">
+        <table class="wiki-table">
+          <thead>
+            <tr><th scope="col">Existing tasks</th><th scope="col">Updated placement</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="a-mono">T01–T09, T11–T31</span></td><td>Locally verified vision foundations (30 of 65): drafts, release bundles, guided setup, preflight, recordings, view health, durable workers, timelines, inference, tracking, event ledger, checkpoints/queues/gap accounting, crossing episodes, replay comparison, period/shift aggregates, guarded occupancy, accessible geometry, polygon bays, zones/disabled bays, parking matching/temporal states/replay metrics and scale calibration.</td></tr>
+            <tr><td><span class="a-mono">T10</span></td><td>Video Operations / Vision Domain Pack — open (live camera RTSP source integration).</td></tr>
+            <tr><td><span class="a-mono">T32–T40</span></td><td>Extract shared review, training, comparison and approval logic (including T19 durable worker design).</td></tr>
+            <tr><td><span class="a-mono">T41–T50</span></td><td>Industry-specific operations and visual dashboards.</td></tr>
+            <tr><td><span class="a-mono">T51–T65</span></td><td>Apply reliability, deployment, security and usability gates across all modalities (reconciled with Forge <span class="a-mono">LAB-002/003</span>, <span class="a-mono">LAB-006</span>, <span class="a-mono">LAB-007B</span>, <span class="a-mono">LAB-104</span>, <span class="a-mono">LAB-107</span>, <span class="a-mono">LAB-009</span>).</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="wiki-subhead">Platform-wide quality gates</h3>
+      <p>Every training run preserves dataset/license provenance, label-review status, immutable splits, training configuration, hardware details, model version, evaluation evidence and approval history. A model is never presented as production-ready merely because training finished.</p>
+      <div class="wiki-table-wrap">
+        <table class="wiki-table">
+          <thead>
+            <tr><th scope="col">Task type</th><th scope="col">Primary quality checks</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Object detection</strong></td><td>Recall, precision, mAP, false positives</td></tr>
+            <tr><td><strong>Acoustic events</strong></td><td>Event F1, missed events, false alarms per hour</td></tr>
+            <tr><td><strong>Speech recognition</strong></td><td>Word error rate (WER), character error rate (CER), speaker/dialect generalization</td></tr>
+            <tr><td><strong>OCR</strong></td><td>Character/word errors, field accuracy where applicable</td></tr>
+            <tr><td><strong>Text classification</strong></td><td>Class F1, confusion analysis, false classifications</td></tr>
+            <tr><td><strong>Pose estimation</strong></td><td>Keypoint accuracy, OKS/PCK and visibility failures</td></tr>
+            <tr><td><strong>Time-series anomalies</strong></td><td>Event recall, false-alert rate, detection delay</td></tr>
+            <tr><td><strong>Face verification</strong></td><td>False acceptance/rejection rates and subgroup testing</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="wiki-subhead">Immediate execution priorities</h3>
+      <ol class="wiki-steps">
+        <li><strong>Run the Wave 1 acceptance gate:</strong> Clean-install, real-data training tests for the four merged slices with nontechnical users — the code is merged; this gate is what Wave 1 still owes.</li>
+        <li><strong>Continue the vision runtime:</strong> The durable event ledger (T23) and directional crossing episodes (T25) on top of the merged workers, timelines, inference and tracking; live cameras (T10) after recorded semantics are complete.</li>
+        <li><strong>Finish the Wave 2 halves:</strong> NER for text, forecasting/anomaly recipes for signals, ASR. Document fields and tables (OS-DOC-001) are merged for the table-shaped scope; scanned-document reading stays with OCR.</li>
+        <li><strong>Resolve the OCR base-weight licence:</strong> The TrOCR weights repository currently declares no licence; the in-product wording is unreliable until an owner decides (see the licence audit).</li>
+        <li><strong>Complete evaluation, approval, deployment and recovery gates:</strong> End-to-end quality and operational truth before expanding further.</li>
+      </ol>
+    </article>
+  </div>
+</div>

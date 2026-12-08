@@ -1,0 +1,6 @@
+{% extends "projects/app_base.html" %}{% load static %}
+{% block title %}Docs wiki{% endblock %}
+{% block content %}
+{% include "projects/_docs_content.html" %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'projects/docs.js' %}"></script>{% endblock %}

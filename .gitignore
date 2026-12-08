@@ -1,15 +1,53 @@
-node_modules/
-dist/
-.DS_Store
-*.log
-.vite/
-frontend/node_modules/
-frontend/dist/
-/cli
-/examples
-/sdk
-/tests
-/web
-
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+*.egg
+.venv/
+venv/
+
+# Testing
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Node
+node_modules/
+.vite/
+
+# OS
+.DS_Store
+
+# Build artifacts
+dist/
+build/
+artifacts/
+*.log
+
+# Web console
+web/staticfiles/
+web/.env
+*.sqlite3
+.venv-web/
+
+# Local secrets and environment files must never ship
+.env
+.env.*
+*.env
+!.env.example
+!**/.env.example
+credentials.json
+*.pem
+*.key
+.credentials
+
+# Local notes and preview-platform files must never ship
+memory/
+.emergent/

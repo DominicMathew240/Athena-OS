@@ -1,0 +1,295 @@
+{% extends "projects/app_base.html" %}
+{% load static %}
+{% block title %}Create custom detector{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'projects/detector-discovery-tailwind.css' %}">
+<link rel="stylesheet" href="{% static 'projects/detector-discovery.css' %}">
+{% endblock %}
+{% block content %}
+<div class="dd-root text-a-text">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div class="a-crumbs"><a href="{% url 'dashboard' %}">Custom detectors</a><span aria-hidden="true">/</span><span>Discovery</span></div>
+      <p class="font-mono text-xs font-bold uppercase tracking-[0.12em] text-a-accent">Create custom detector · Planning draft</p>
+      <h1 class="mt-1 font-display text-2xl font-extrabold tracking-tight text-a-text sm:text-3xl">Detector discovery → HUD</h1>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <span id="quick-model-label" class="rounded-full border border-a-line bg-a-surface px-3 py-1.5 font-mono text-a-muted">Claude Sonnet 5.5 · simulated, not called</span>
+      <label class="inline-flex max-w-full items-center">
+        <span class="a-sr">Preview model</span>
+        <select name="preview_model" aria-label="Preview model" class="max-w-full rounded-full border border-a-line bg-a-surface px-3 py-1 text-base text-a-text">
+          <option value="claude">Claude Sonnet 5.5 · simulated</option>
+          <option value="none">No model · layout only</option>
+        </select>
+      </label>
+      <button type="button" id="example" class="rounded-full border border-a-line bg-a-surface px-3 py-1.5 text-sm font-semibold text-a-text hover:bg-a-s2">Load O&amp;M example</button>
+      <button type="button" data-theme-toggle class="rounded-full border border-a-line bg-a-surface px-3 py-1.5 text-sm font-semibold text-a-text hover:bg-a-s2" aria-pressed="false">Theme</button>
+    </div>
+  </div>
+
+  <nav id="steps" class="mb-3 grid grid-cols-2 gap-2 md:grid-cols-5" aria-label="Discovery steps">
+    <button type="button" data-step="0" aria-current="step" class="dd-step-btn text-sm"><span class="font-mono text-xs">01</span> Role &amp; goal</button>
+    <button type="button" data-step="1" class="dd-step-btn text-sm"><span class="font-mono text-xs">02</span> Asset &amp; failure</button>
+    <button type="button" data-step="2" class="dd-step-btn text-sm"><span class="font-mono text-xs">03</span> Environment &amp; sensors</button>
+    <button type="button" data-step="3" class="dd-step-btn text-sm"><span class="font-mono text-xs">04</span> Data in / out</button>
+    <button type="button" data-step="4" class="dd-step-btn text-sm"><span class="font-mono text-xs">05</span> Generate HUD</button>
+  </nav>
+
+  <p id="message" class="mb-3 min-h-[1.5rem] text-sm font-medium text-a-muted" role="status" aria-live="polite"></p>
+
+  <div class="grid gap-3 lg:grid-cols-[1fr_1.15fr]">
+    <section class="min-w-0 rounded-2xl border border-a-line bg-a-surface p-4 shadow-sm">
+      <form id="wizard" aria-label="Custom detector planning wizard">
+        <fieldset data-panel="0" class="space-y-3">
+          <legend class="font-mono text-xs font-semibold uppercase tracking-wider text-a-accent">1 · Role &amp; goal</legend>
+          <h2 class="font-display text-lg font-bold text-a-text">Who are you, and what decision should this detector help with?</h2>
+          <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Try a starting example">
+            <span class="font-mono text-xs uppercase tracking-wider text-a-muted">Quick starters:</span>
+            <button type="button" class="dd-chip" data-preset="visual">Inspect images or video</button>
+            <button type="button" class="dd-chip" data-preset="telemetry">Watch sensor readings</button>
+            <button type="button" class="dd-chip" data-preset="unknown">Help me decide</button>
+          </div>
+          <label class="block text-sm font-semibold text-a-text">Your role
+            <input name="role" maxlength="160" placeholder="e.g. O&amp;M Supervisor" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+          </label>
+          <label class="block text-sm font-semibold text-a-text">Industry
+            <select name="industry" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+              <option value="custom">Other</option>
+              <option value="building_operations">Building operations</option>
+              <option value="solar">Solar</option>
+              <option value="agriculture">Agriculture</option>
+              <option value="manufacturing">Manufacturing</option>
+              <option value="oil_and_gas">Oil and gas</option>
+            </select>
+          </label>
+          <label class="block text-sm font-semibold text-a-text">What decision do you need to make?
+            <textarea name="decision_goal" rows="3" maxlength="1000" placeholder="e.g. Decide which equipment to inspect first to cut unplanned downtime" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent"></textarea>
+          </label>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="block text-sm font-semibold text-a-text">Target KPI
+              <input name="kpi" maxlength="300" placeholder="e.g. unplanned downtime hours" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+            </label>
+            <label class="block text-sm font-semibold text-a-text">Who acts on alerts?
+              <input name="reviewer" maxlength="160" placeholder="e.g. Maintenance supervisor" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+            </label>
+          </div>
+          <p class="text-xs text-a-muted">This shapes the HUD layout and urgency: triage cards and timers rather than raw charts.</p>
+        </fieldset>
+
+        <fieldset data-panel="1" hidden class="space-y-3">
+          <legend class="font-mono text-xs font-semibold uppercase tracking-wider text-a-accent">2 · Asset &amp; failure</legend>
+          <h2 class="font-display text-lg font-bold text-a-text">What are you monitoring, and what failure signs matter?</h2>
+          <div id="chip-assets" class="flex flex-wrap gap-2" role="group" aria-label="Plant room systems"></div>
+          <div id="chip-modes" class="space-y-2"></div>
+          <label class="block text-sm font-semibold text-a-text">Describe your equipment and symptoms
+            <textarea name="free_assets" rows="2" maxlength="500" placeholder="e.g. chilled water pumps and lifts; bearing vibration, motor overheating" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent"></textarea>
+          </label>
+          <label class="block text-sm font-semibold text-a-text">What evidence will the detector look for?
+            <input name="observable" maxlength="500" placeholder="e.g. thermal hotspots, vibration drift, phase imbalance" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+          </label>
+          <label class="block text-sm font-semibold text-a-text">What should the detector ignore?
+            <input name="exclusions" maxlength="500" placeholder="e.g. startup surges and routine washdown" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+          </label>
+          <p class="text-xs text-a-muted">Picks overlays and thresholds (thermal boxes, vibration gauges). A person still validates every alert.</p>
+        </fieldset>
+
+        <fieldset data-panel="2" hidden class="space-y-3">
+          <legend class="font-mono text-xs font-semibold uppercase tracking-wider text-a-accent">3 · Environment &amp; sensors</legend>
+          <h2 class="font-display text-lg font-bold text-a-text">How will the data arrive?</h2>
+          <div>
+            <p class="mb-1 text-xs font-semibold text-a-muted">Capture route</p>
+            <div id="chip-capture" class="flex flex-wrap gap-2" role="group" aria-label="Capture route"></div>
+          </div>
+          <div>
+            <p class="mb-1 text-xs font-semibold text-a-muted">Location</p>
+            <div id="chip-env" class="flex flex-wrap gap-2" role="group" aria-label="Deployment environment"></div>
+          </div>
+          <div>
+            <p class="mb-1 text-xs font-semibold text-a-muted">Sensor / camera type</p>
+            <div id="chip-sensors" class="flex flex-wrap gap-2" role="group" aria-label="Sensor and camera modalities"></div>
+          </div>
+          <label class="block text-sm font-semibold text-a-text">Data type
+            <select name="data_modality" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+              <option value="unknown">Not sure yet</option>
+              <option value="numeric">Sensor numbers or meter readings</option>
+              <option value="time_series">Time-series telemetry</option>
+              <option value="visual">Camera or images</option>
+              <option value="mixed">Sensors and cameras together</option>
+              <option value="other">Something else</option>
+            </select>
+          </label>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="block text-sm font-semibold text-a-text">Source name or system
+              <input name="source" maxlength="160" placeholder="e.g. pump vibration sensor or BMS" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+            </label>
+            <label class="block text-sm font-semibold text-a-text">Units and sample rate
+              <input name="sampling" maxlength="300" placeholder="e.g. vibration RMS in mm/s, 1 Hz" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+            </label>
+          </div>
+          <label class="block text-sm font-semibold text-a-text">Constraints (network, install, missing data)
+            <textarea name="conditions" rows="2" maxlength="1000" placeholder="e.g. no Wi-Fi in basement, 4G only" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent"></textarea>
+          </label>
+          <p class="text-xs text-a-muted">Never enter credentials or URLs with passwords here.</p>
+        </fieldset>
+
+        <fieldset data-panel="3" hidden class="space-y-3">
+          <legend class="font-mono text-xs font-semibold uppercase tracking-wider text-a-accent">4 · Data in / out</legend>
+          <h2 class="font-display text-lg font-bold text-a-text">Where do alerts come from and where do they go?</h2>
+          <div>
+            <div class="mb-1 flex items-center justify-between">
+              <p class="text-xs font-semibold text-a-muted">Data in</p>
+              <button type="button" id="suggest" class="text-xs font-semibold text-a-accent underline">Suggest from my sensors</button>
+            </div>
+            <div id="chip-in" class="flex flex-wrap gap-2" role="group" aria-label="Inbound protocols"></div>
+          </div>
+          <div>
+            <p class="mb-1 text-xs font-semibold text-a-muted">Data out</p>
+            <div id="chip-out" class="flex flex-wrap gap-2" role="group" aria-label="Outbound targets"></div>
+          </div>
+          <label class="block text-sm font-semibold text-a-text">Describe your data flow
+            <textarea name="free_io" rows="2" maxlength="500" placeholder="e.g. Modbus from meters, BACnet from BMS, RTSP cameras; alerts to Telegram and CMMS" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent"></textarea>
+          </label>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="block text-sm font-semibold text-a-text">Primary protocol
+              <select name="protocol" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+                <option value="unknown">Not sure yet</option>
+                <option value="Modbus TCP">Modbus TCP</option>
+                <option value="Modbus RTU">Modbus RTU (RS-485)</option>
+                <option value="BACnet/IP">BACnet/IP</option>
+                <option value="BACnet MS/TP">BACnet MS/TP</option>
+                <option value="OPC UA">OPC UA</option>
+                <option value="MQTT/MQTTS">MQTT / MQTT over TLS</option>
+                <option value="LoRaWAN">LoRaWAN (gateway required)</option>
+                <option value="BLE">Bluetooth Low Energy</option>
+                <option value="RTSP">RTSP video</option>
+                <option value="custom">Other</option>
+              </select>
+            </label>
+            <label class="block text-sm font-semibold text-a-text">If other, name the protocol
+              <input name="protocol_custom" maxlength="100" placeholder="Protocol name only" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+            </label>
+          </div>
+          <p id="protocol-hint" class="text-xs text-a-muted" aria-live="polite">Protocol requirements depend on the selected data source. Unknown is acceptable.</p>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="block text-sm font-semibold text-a-text">Action when an alert fires
+              <input name="output" maxlength="250" placeholder="e.g. human-reviewed maintenance queue" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+            </label>
+            <label class="block text-sm font-semibold text-a-text">Who approves that action?
+              <input name="owner" maxlength="160" placeholder="e.g. Maintenance lead" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+            </label>
+          </div>
+          <label class="block text-sm font-semibold text-a-text">What should the HUD show?
+            <textarea name="hud_requirements" rows="2" maxlength="700" placeholder="e.g. pump health, vibration trend and stale-data warnings" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent"></textarea>
+          </label>
+        </fieldset>
+
+        <fieldset data-panel="4" hidden class="space-y-3">
+          <legend class="font-mono text-xs font-semibold uppercase tracking-wider text-a-accent">5 · Generate HUD</legend>
+          <h2 class="font-display text-lg font-bold text-a-text">Review and create the project</h2>
+          <div id="review-summary" class="space-y-2"></div>
+          <label class="flex items-start gap-2.5 rounded-xl border border-a-line bg-a-bg p-3 text-sm font-medium text-a-text">
+            <input type="checkbox" name="confirmed" class="mt-1 size-4 shrink-0">
+            <span>I reviewed this plan and confirm the information as entered.</span>
+          </label>
+          <div class="space-y-3 pt-1">
+            <h3 class="font-display text-base font-bold text-a-text">Project setup</h3>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="block text-sm font-semibold text-a-text">Project name
+                <input name="project_name" maxlength="120" placeholder="Auto-filled from your role and goal" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+              </label>
+              <label class="block text-sm font-semibold text-a-text">Project data type
+                <select name="project_modality" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+                  <option value="image">Image</option>
+                  <option value="video">Video</option>
+                  <option value="audio">Audio</option>
+                  <option value="speech">Speech</option>
+                  <option value="text">Text / documents</option>
+                  <option value="table">Tables</option>
+                  <option value="time_series">Time series</option>
+                  <option value="depth">Depth</option>
+                  <option value="point_cloud">Point cloud</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </label>
+            </div>
+            <label class="block text-sm font-semibold text-a-text" data-custom-modality hidden>Custom data type name
+              <input name="project_custom_modality" maxlength="80" placeholder="e.g. Multi-sensor plant telemetry" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+            </label>
+            <label class="block text-sm font-semibold text-a-text">What should the detector do?
+              <input name="project_task" maxlength="120" placeholder="e.g. Flag abnormal sensor readings" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+            </label>
+            <label class="block text-sm font-semibold text-a-text">Label names (comma-separated)
+              <input name="project_labels" maxlength="1000" placeholder="e.g. normal, bearing_wear, thermal_hotspot" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+            </label>
+          </div>
+          <p class="text-xs text-a-muted">Finalizing creates an Athena project and links it to an immutable specification revision. It does not connect equipment, train a model, generate a live HUD, or activate anything.</p>
+          <div class="flex flex-wrap items-center gap-3">
+            <button type="button" id="finalize" class="rounded-full bg-a-accent px-5 py-2.5 text-sm font-bold text-a-on-accent hover:opacity-95">Review and create project</button>
+            <a id="open-project-link" href="#" hidden class="rounded-full border border-a-accent bg-a-accent-soft px-4 py-2 text-sm font-semibold text-a-accent">Open created project</a>
+          </div>
+        </fieldset>
+
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-a-line pt-3">
+          <button type="button" id="back" class="rounded-full border border-a-line bg-a-surface px-4 py-1.5 text-sm font-semibold text-a-text disabled:opacity-40">← Back</button>
+          <div class="flex items-center gap-2">
+            <button type="button" id="save" class="rounded-full border border-a-line bg-a-surface px-4 py-1.5 text-sm font-semibold text-a-text hover:bg-a-s2">Save draft</button>
+            <button type="button" id="next" class="rounded-full bg-a-accent px-4 py-1.5 text-sm font-bold text-a-on-accent hover:opacity-95">Next →</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <section class="quick-hud min-w-0 rounded-2xl border border-a-line bg-a-surface p-3 shadow-sm" aria-labelledby="scenetag">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="scenetag" class="font-mono text-xs uppercase tracking-wider text-a-muted">Scene · 0/3 zones · 0 modalities</span>
+          <span class="inline-flex items-center gap-1.5 rounded-full border border-a-warn-line bg-a-warn-soft px-2.5 py-0.5 font-mono text-[0.68rem] font-bold uppercase tracking-wider text-a-warn"><i class="size-1.5 rounded-full bg-a-warn" aria-hidden="true"></i>Simulated · not connected</span>
+        </div>
+        <div id="sim" class="flex gap-1 text-xs" role="group" aria-label="Plant room simulation state"></div>
+      </div>
+      <svg id="scene" viewBox="0 0 800 560" class="mt-2 w-full" role="img" aria-label="Isometric plant room that lights up as you describe your detector"></svg>
+      <div id="readings" class="grid grid-cols-2 gap-2 p-1 md:grid-cols-3"></div>
+      <div class="mt-2 rounded-xl border border-a-line bg-a-bg p-3" aria-live="polite">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="quick-hud-title" class="font-display text-sm font-bold text-a-text">Your Claude-style HUD preview</h2>
+          <span id="quick-hud-status" class="font-mono text-xs font-bold uppercase text-a-warn">Needs review</span>
+        </div>
+        <p class="mt-1 text-xs font-semibold text-a-text" id="quick-hud-title-value">Equipment condition</p>
+        <p id="quick-hud-description" class="mt-1 text-xs text-a-muted">Describe a goal or choose an example to see a sample layout.</p>
+        <p id="hud-summary" class="mt-2 text-sm text-a-text">Answer the questions to preview a HUD proposal.</p>
+        <ul id="hud-widgets" class="mt-2 list-disc space-y-1 pl-5 text-xs text-a-muted"></ul>
+      </div>
+      <p class="px-1 pt-2 text-xs text-a-muted">Fictional interface preview only. Selecting Claude does not call any model, train a detector, or send data.</p>
+    </section>
+  </div>
+
+  <div class="mt-3 grid gap-3 lg:grid-cols-[1.4fr_1fr]">
+    <section class="min-w-0 rounded-2xl border border-a-line bg-a-surface p-4 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-display text-base font-bold text-a-text">Protocol wiring preview</h2>
+        <span class="font-mono text-xs uppercase tracking-wider text-a-muted">Input → Processing → Output · click a node</span>
+      </div>
+      <div id="wiring" class="mt-3"></div>
+      <div class="mt-3 grid gap-2 text-xs text-a-muted sm:grid-cols-3" aria-label="Planning data flow summary">
+        <div class="rounded-lg border border-a-line bg-a-bg p-2"><strong class="block font-mono uppercase tracking-wider text-a-text">Input</strong><p id="wire-in" class="mt-0.5">Unknown · planned</p></div>
+        <div class="rounded-lg border border-a-line bg-a-bg p-2"><strong class="block font-mono uppercase tracking-wider text-a-text">Processing</strong><p id="wire-process" class="mt-0.5">Human-reviewed detector · planned</p></div>
+        <div class="rounded-lg border border-a-line bg-a-bg p-2"><strong class="block font-mono uppercase tracking-wider text-a-text">Output</strong><p id="wire-out" class="mt-0.5">Unknown · planned</p></div>
+      </div>
+      <div id="detail" class="mt-3 rounded-xl border border-a-line bg-a-s2 p-3 text-sm text-a-muted">Select a node to see port, rate, data schema and adapter config.</div>
+    </section>
+
+    <section class="min-w-0 rounded-2xl border border-a-line bg-a-surface p-4 shadow-sm">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="font-display text-base font-bold text-a-text">System Context JSON</h2>
+        <span id="jsonmeta" class="font-mono text-xs text-a-muted"></span>
+      </div>
+      <pre id="json" class="json mt-2 max-h-96 overflow-auto rounded-xl bg-a-s2 p-3 font-mono text-xs leading-relaxed text-a-text"></pre>
+    </section>
+  </div>
+
+  <p class="mt-3 text-xs text-a-muted">Planning only. Nothing connects to equipment, trains a model, or sends actions. Readings are simulated; a person reviews every alert.</p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'projects/detector-discovery.js' %}" defer></script>
+{% endblock %}

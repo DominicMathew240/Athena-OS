@@ -1,0 +1,5 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Generated Three.js bundle embeds upstream shader source as template literals.
+web/projects/static/projects/twin-viewer.bundle.js -whitespace

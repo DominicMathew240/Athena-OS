@@ -1,0 +1,128 @@
+{% extends "projects/app_base.html" %}{% load static athena_ui %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<header class="a-pagehead">
+  <div>
+    <p class="a-eyebrow" data-testid="home-greeting"><b class="a-status-dot" aria-hidden="true"></b> <span id="greeting">Welcome back</span>, {{ request.user.get_username }}</p>
+    <h1 class="a-h1">What do you want to check today?</h1>
+  </div>
+  <div class="a-pagehead-actions">
+    <a class="a-btn" href="{% url 'operations-page' %}">People counting drafts</a>
+    <a class="a-btn" href="{% url 'docs-page' %}" data-testid="home-docs-link">{% icon "book" 18 %}Step-by-step guide</a>
+    <a class="a-btn" href="{% url 'inspections-page' %}" data-testid="home-all-inspections-link">{% icon "list" 18 %}All inspections</a>
+  </div>
+</header>
+
+<div class="home-top">
+  <section class="ask" aria-labelledby="ask-title" data-testid="home-ask-panel">
+    <p class="a-eyebrow"><b>01</b> Ask in your own words</p>
+    <h2 class="ask-title" id="ask-title">Describe it. Add a photo. Athena explains what it sees.</h2>
+    <form class="ask-form" id="ask-form" action="{% url 'inspect-new' %}" method="get" data-needs="label" aria-label="Describe an inspection">
+      <input type="hidden" name="template" value="custom">
+      <label class="a-sr" for="ask-input">What should Athena look for?</label>
+      <div class="ask-box">
+        <textarea id="ask-input" name="q" rows="2" maxlength="2000" placeholder="e.g. Are any fire extinguishers missing from their brackets in this warehouse?" data-testid="home-ask-input"></textarea>
+        <button class="a-btn a-btn--primary" type="submit" data-testid="home-ask-submit">Continue{% icon "arrow" 18 %}</button>
+      </div>
+      <div class="ask-chips" aria-label="Example questions">
+        <button class="ask-chip" type="button" data-example="Is there any rust or corrosion on these pipes and flanges?">Corrosion on pipes</button>
+        <button class="ask-chip" type="button" data-example="Which visible parking spaces appear free or taken in this photo?">Free parking spaces in this photo</button>
+        <button class="ask-chip" type="button" data-example="What people are visible in these pictures? Acknowledge that still frames cannot establish every arrival or departure.">People visible in pictures</button>
+        <button class="ask-chip" type="button" data-example="Is everyone wearing a hard hat and safety vest?">Safety gear (PPE)</button>
+      </div>
+    </form>
+  </section>
+
+  <div class="home-side">
+    <a class="a-card ai-status" href="{% url 'ai-settings' %}" data-ai-status data-testid="home-ai-status-card">
+      <span class="ai-status-icon">{% icon "cpu" 22 %}</span>
+      <span class="ai-status-text"><strong id="ai-status-name">Checking your AI model…</strong><span id="ai-status-line"><span class="dot" data-state="checking"></span>One moment</span></span>
+      {% icon "chevron" 18 %}
+    </a>
+    <section class="a-card" aria-label="Your inspections at a glance">
+      <div class="stats" id="stats" data-testid="home-stats">
+        <div class="stat"><span class="stat-value" id="stat-week" data-testid="stat-this-week">–</span><span class="stat-label">Inspections this week</span></div>
+        <div class="stat" data-tone="attention"><span class="stat-value" id="stat-attention" data-testid="stat-attention">–</span><span class="stat-label">Need attention</span></div>
+        <div class="stat" data-tone="critical"><span class="stat-value" id="stat-critical" data-testid="stat-critical">–</span><span class="stat-label">Critical</span></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="a-note" role="note" data-testid="photo-inspection-limits">
+  <p>Photo inspections explain what is visible in the pictures; they are not live monitoring or a complete count of arrivals and departures. Videos are sampled into six still frames, so movement between frames can be missed. Training a custom detector is a separate advanced workflow.</p>
+</div>
+
+<section class="section" aria-labelledby="tpl-heading">
+  {% include "projects/components/_section_head.html" with eyebrow_num="02" eyebrow="Or start from a ready-made check" title="Ready-made inspections" heading_id="tpl-heading" link_url="/inspect/new" link_label="Start a new inspection" link_testid="home-see-all-templates" %}
+  <div class="case-bento a-stagger">
+    {% for t in templates %}
+    <a class="case-card{% if t.featured %} case-card--hero{% endif %}{% if t.key == 'leaks' %} case-card--wide{% endif %}" href="{% url 'inspect-new' %}?template={{ t.key }}" data-testid="template-card-{{ t.key }}">
+      <img src="{% static t.cover %}" alt="{{ t.source_hint }}" width="1600" height="1068" loading="lazy">
+      <span class="case-body">
+        <span class="case-tag">{{ t.industry }}</span>
+        <span class="case-name">{{ t.name }}</span>
+        <span class="case-line">{{ t.blurb }}</span>
+        {% if t.featured %}<span class="case-q">“{{ t.question }}”</span>{% endif %}
+      </span>
+    </a>
+    {% endfor %}
+    <a class="case-card case-card--text" href="{% url 'inspect-new' %}?template=custom" data-testid="template-card-custom">
+      <span class="case-icon">{% icon "sparkle" 24 %}</span>
+      <span class="case-body">
+        <span class="case-tag">Anything else</span>
+        <span class="case-name">Your own question</span>
+        <span class="case-line">“Are the gauge needles in the green?” “Which shelves need restocking?” If you can photograph it, you can ask it.</span>
+      </span>
+    </a>
+    <a class="case-card case-card--text" href="{% url 'dashboard' %}" data-testid="template-card-detectors">
+      <span class="case-icon">{% icon "detector" 24 %}</span>
+      <span class="case-body">
+        <span class="case-tag">Advanced</span>
+        <span class="case-name">Train a custom detector</span>
+        <span class="case-line">Label your own pictures and teach a model for a fixed check screen.</span>
+      </span>
+    </a>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="new-model-heading" data-testid="home-new-model-section">
+  {% url 'dashboard' as detectors_url %}
+  {% include "projects/components/_section_head.html" with eyebrow_num="03" eyebrow="ATHENA OS · NEW MODEL" title="What do you want Athena to learn?" heading_id="new-model-heading" link_url=detectors_url link_label="Open custom projects" link_testid="home-open-detectors" %}
+  <div class="a-card outcome-shell">
+    <div class="outcome-tabs" id="home-outcome-tabs" role="tablist" aria-label="What do you want Athena to learn?">
+      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-vision" aria-selected="false" tabindex="-1" data-outcome="vision" data-testid="home-outcome-vision">{% icon "image" 16 %}<span>Recognize objects in pictures</span></button>
+      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-audio" aria-selected="true" tabindex="0" data-outcome="audio" data-testid="home-outcome-audio">{% icon "volume" 16 %}<span>Recognize sounds or equipment faults</span></button>
+      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-ocr" aria-selected="false" tabindex="-1" data-outcome="ocr" data-testid="home-outcome-ocr">{% icon "file-text" 16 %}<span>Read handwriting</span></button>
+      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-documents" aria-selected="false" tabindex="-1" data-outcome="documents" data-testid="home-outcome-documents">{% icon "book" 16 %}<span>Understand documents</span></button>
+      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-movements" aria-selected="false" tabindex="-1" data-outcome="movements" data-testid="home-outcome-movements">{% icon "activity" 16 %}<span>Recognize movements</span></button>
+      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-spreadsheets" aria-selected="false" tabindex="-1" data-outcome="spreadsheets" data-testid="home-outcome-spreadsheets">{% icon "table" 16 %}<span>Predict from spreadsheets</span></button>
+      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-signals" aria-selected="false" tabindex="-1" data-outcome="signals" data-testid="home-outcome-signals">{% icon "activity" 16 %}<span>Tell signal patterns apart</span></button>
+    </div>
+    <div class="outcome-panel" id="home-outcome-panel" role="tabpanel" aria-labelledby="home-outcome-tab-audio" tabindex="0" data-testid="home-outcome-card">
+      <div class="outcome-head">
+        <div>
+          <span class="a-tag" id="home-outcome-status">Available now in custom projects</span>
+          <h3 class="a-h2" id="home-outcome-title">Acoustic Event Detection</h3>
+        </div>
+        <a class="a-btn a-btn--primary" id="home-outcome-cta" href="{% url 'dashboard' %}?recipe=audio" data-testid="home-outcome-explore">Explore this training workflow{% icon "arrow" 16 %}</a>
+      </div>
+      <p class="outcome-summary" id="home-outcome-summary">Upload recordings of a healthy motor and known faults. Athena learns to classify characteristic sounds or flag unusual sounds against a normal baseline.</p>
+      <dl class="outcome-specs">
+        <div><dt>Data needed</dt><dd id="home-outcome-data">WAV recordings + event labels</dd></div>
+        <div><dt>How Athena will check quality</dt><dd id="home-outcome-quality">Missed sound events and false alarms</dd></div>
+        <div><dt>Guided steps</dt><dd id="home-outcome-steps">Choose a goal · Add examples · Teach with labels · Train · Check on held-out examples · Use and improve</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="recent-heading">
+  {% url 'inspections-page' as inspections_url %}
+  {% include "projects/components/_section_head.html" with eyebrow_num="04" eyebrow="Latest results" title="Recent inspections" heading_id="recent-heading" link_url=inspections_url link_label="See all" link_testid="home-recent-see-all" %}
+  <div class="a-card" id="recent" data-testid="home-recent-list">
+    {% include "projects/components/_skeleton_rows.html" %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{% static 'projects/home.js' %}"></script>{% endblock %}

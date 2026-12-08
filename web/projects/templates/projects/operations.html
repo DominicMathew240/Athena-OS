@@ -1,0 +1,382 @@
+{% extends "projects/app_base.html" %}{% load static %}
+{% block title %}People counting drafts{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'projects/operation-drafts.css' %}"><link rel="stylesheet" href="{% static 'projects/operation-training-frames.css' %}">{% endblock %}
+{% block content %}
+<header class="a-pagehead">
+  <div><p class="a-eyebrow">Early setup</p><h1 class="a-h1">People counting drafts</h1>
+    <p>Save a private draft now and return to it later. Recorded-video replay is not available yet; these drafts cannot count people or connect to a camera.</p>
+  </div>
+</header>
+<div class="a-note" role="note" data-testid="operations-relationship">
+  <p><strong>How this fits with the rest of Athena.</strong> A <a href="{% url 'inspect-new' %}">photo inspection</a> answers “who is visible in these pictures?” for a handful of still frames. A <a href="{% url 'dashboard' %}">custom detector</a> teaches the computer to find people in any picture you give it — and an approved detector is one of the parts an operation draft can pin. An operation here goes further: a private, saved setup that will eventually count crossings from recorded video. Counting is not available yet; this page and the <a href="{% url 'docs-page' %}">docs wiki</a> say exactly what works today.</p>
+</div>
+<section class="a-card step" id="guide-card" aria-labelledby="guide-heading" data-testid="operation-guide">
+  <div class="guide-top">
+    <h2 class="a-h2" id="guide-heading">Set up an operation, one step at a time</h2>
+    <p class="a-help">Each step has one clear next action. Your draft saves as you go, and you can pick up where you left off after a reload. Nothing here counts people yet.</p>
+    <button class="a-btn" type="button" id="guide-exit" data-testid="guide-exit">Exit setup</button>
+  </div>
+  <ol class="guide-steps" id="guide-steps"></ol>
+  <div class="guide-stage" id="guide-stage"></div>
+</section>
+<section class="a-card step" id="draft-section" aria-labelledby="draft-heading">
+  <h2 class="a-h2" id="draft-heading">Create or edit a draft</h2>
+  <p class="a-help">Save the name first, then add one private recording and mark a line on its picture. Testing counts is still being built. Drafts are visible only to their creator.</p>
+  <form id="draft-form">
+    <div class="a-field"><label class="a-label" for="draft-name">Operation name</label>
+      <input class="a-input" id="draft-name" maxlength="120" required placeholder="e.g. Main shop entrance">
+    </div>
+    <p id="draft-status" role="status" aria-live="polite"></p>
+    <p id="draft-error" class="a-error" role="alert"></p>
+    <button class="a-btn a-btn--primary" id="draft-save" type="submit" data-needs="label">Save draft</button>
+    <button class="a-btn" id="draft-new" type="button">Start another</button>
+    <button class="a-btn" id="draft-delete" type="button" data-needs="label" hidden>Delete draft</button>
+  </form>
+</section>
+<section class="a-card step" id="recording-section" aria-labelledby="recording-heading" hidden>
+  <h2 class="a-h2" id="recording-heading">Test recording</h2>
+  <p class="a-help">Add an H.264 MP4 up to 50 MB, 5 minutes and 1920×1080 pixels. The recording is stored privately. This checks its file information only; replay analysis and counting are not available yet.</p>
+  <div id="recording-add">
+    <label class="a-label" for="recording-file">Choose an MP4</label>
+    <input id="recording-file" type="file" accept="video/mp4,.mp4" data-needs="label">
+    <button class="a-btn" type="button" id="recording-upload" data-needs="label">Upload recording</button>
+  </div>
+  <div id="recording-saved" hidden>
+    <p id="recording-info"></p>
+    {% include "projects/components/_replay_surface.html" with video_id="recording-preview" video_label="Test recording preview" %}
+    <p><button class="a-btn" type="button" id="recording-delete" data-needs="label">Remove recording</button></p>
+  </div>
+  <p id="recording-status" role="status" aria-live="polite"></p>
+  <p id="recording-error" class="a-error" role="alert"></p>
+</section>
+<section class="a-card step" id="line-section" aria-labelledby="line-heading" hidden>
+  <h2 class="a-h2" id="line-heading">Draw and name the counting line</h2>
+  <p class="a-help">Pause the recording at a clear view, then choose two points on the picture. Name the line and label the two sides of it — your own names for the sides, like "Street" and "Shop"; Athena does not decide which side means what. The arrow points towards the side you name in "Movement towards the arrow". You can also enter point positions below using percentages from the top-left corner.</p>
+  <button class="a-btn" id="line-frame" type="button">Use current video frame</button>
+  <canvas id="line-canvas" class="line-canvas" width="640" height="360" tabindex="0" role="img" aria-label="Video frame for choosing two line endpoints. Drag either endpoint to move it, focus this picture and use the arrow keys to move the chosen endpoint, or type positions into the fields below. The line's state is always written out in the text summary further down."></canvas>
+  <div class="line-fields">
+    <div class="a-field"><label class="a-label" for="line-name">Line name</label><input class="a-input" id="line-name" maxlength="80" data-needs="label" placeholder="e.g. Front door line"></div>
+    <div class="a-field"><label class="a-label" for="line-start-x">Start: left to right (%)</label><input class="a-input" type="number" id="line-start-x" min="0" max="100" step="any" data-needs="label" aria-describedby="line-summary"></div>
+    <div class="a-field"><label class="a-label" for="line-start-y">Start: top to bottom (%)</label><input class="a-input" type="number" id="line-start-y" min="0" max="100" step="any" data-needs="label" aria-describedby="line-summary"></div>
+    <div class="a-field"><label class="a-label" for="line-end-x">End: left to right (%)</label><input class="a-input" type="number" id="line-end-x" min="0" max="100" step="any" data-needs="label" aria-describedby="line-summary"></div>
+    <div class="a-field"><label class="a-label" for="line-end-y">End: top to bottom (%)</label><input class="a-input" type="number" id="line-end-y" min="0" max="100" step="any" data-needs="label" aria-describedby="line-summary"></div>
+    <div class="a-field"><label class="a-label" for="line-positive">Movement towards the arrow</label><input class="a-input" id="line-positive" maxlength="40" data-needs="label" placeholder="e.g. Entering"></div>
+    <div class="a-field"><label class="a-label" for="line-negative">Movement against the arrow</label><input class="a-input" id="line-negative" maxlength="40" data-needs="label" placeholder="e.g. Leaving"></div>
+  </div>
+  <div class="line-nudge" id="line-nudge" aria-labelledby="line-nudge-heading">
+    <h3 class="a-h3" id="line-nudge-heading">Move the endpoints with the keyboard</h3>
+    <p class="a-help">First choose an endpoint with its buttons, then move it with the four arrow buttons: one press is a fine step of 0.001 of the picture, and holding Shift makes it a coarse step of 0.01. The endpoint never leaves the picture, so a step that would cross an edge is held at that edge. Arrow keys also work directly in the position fields. Dragging an endpoint is never required.</p>
+    <div class="line-nudge-point">
+      <span class="a-label" id="line-nudge-point-label">Endpoint to move</span>
+      <div class="line-nudge-buttons" role="group" aria-labelledby="line-nudge-point-label">
+        <button class="a-btn" id="line-select-start" type="button" aria-pressed="false" data-testid="line-select-start">Start point</button>
+        <button class="a-btn" id="line-select-end" type="button" aria-pressed="false" data-testid="line-select-end">End point</button>
+      </div>
+    </div>
+    <div class="line-nudge-move">
+      <span class="a-label" id="line-nudge-move-label">Move the chosen endpoint</span>
+      <div class="line-nudge-buttons" role="group" aria-labelledby="line-nudge-move-label">
+        <button class="a-btn" id="line-move-left" type="button" data-testid="line-move-left">Left</button>
+        <button class="a-btn" id="line-move-right" type="button" data-testid="line-move-right">Right</button>
+        <button class="a-btn" id="line-move-up" type="button" data-testid="line-move-up">Up</button>
+        <button class="a-btn" id="line-move-down" type="button" data-testid="line-move-down">Down</button>
+      </div>
+    </div>
+  </div>
+  <div class="line-history" id="line-history" aria-labelledby="line-history-heading">
+    <h3 class="a-h3" id="line-history-heading">Undo and redo</h3>
+    <p class="a-help">Undo steps back through this session's endpoint moves, direction reversals and side-label changes, one change at a time, up to the point where the line was last saved or loaded. Redo puts a step back. Saving the draft does not erase the session's history, but undo never reaches past the last saved state into older work.</p>
+    <div class="line-history-buttons">
+      <button class="a-btn" id="line-undo" type="button" data-testid="line-undo">Undo</button>
+      <button class="a-btn" id="line-redo" type="button" data-testid="line-redo">Redo</button>
+    </div>
+  </div>
+  <div class="line-direction" id="line-direction">
+    <h3 class="a-h3">Direction</h3>
+    <p class="a-help">The direction runs from the start point to the end point. Reversing it is one explicit action: the two endpoints swap and your side labels move with them, so the names keep pointing at the same physical sides while the arrow flips.</p>
+    <button class="a-btn" id="line-reverse" type="button" data-needs="label" data-testid="line-reverse">Reverse direction</button>
+  </div>
+  <div class="line-preview" id="line-preview">
+    <h3 class="a-h3">Check the direction with an example</h3>
+    <p class="a-help">This example shows a person walking from the side you named against the arrow, across the line, to the side you named towards the arrow. It is an illustration of your own labelling — not a detection and not a promise about counts.</p>
+    <canvas id="line-preview-canvas" class="line-preview-canvas" width="320" height="180" aria-label="Crossing example: a stepped person walks across the line so you can check which direction the arrow names" data-testid="line-preview-canvas"></canvas>
+    <div class="line-preview-actions">
+      <button class="a-btn" id="line-preview-step" type="button" data-testid="line-preview-step">Step the example</button>
+      <button class="a-btn" id="line-preview-play" type="button" data-testid="line-preview-play">Play the example</button>
+    </div>
+    <p id="line-preview-text" class="a-help" role="status" aria-live="polite"></p>
+  </div>
+  <div class="reference-event-editor" id="reference-events" aria-labelledby="reference-events-heading">
+    <h3 id="reference-events-heading">Mark expected crossings</h3>
+    <p class="a-help">Use this as a manual reference for later testing. Mark each real crossing while the recording plays. These are your labels, not Athena detections or an automatic count.</p>
+    <div class="reference-event-actions">
+      <button class="a-btn" id="mark-positive-event" type="button" data-needs="label">Mark current time: towards the arrow</button>
+      <button class="a-btn" id="mark-negative-event" type="button" data-needs="label">Mark current time: against the arrow</button>
+    </div>
+    <p id="reference-events-status" class="a-help" role="status" aria-live="polite">No reference crossings marked.</p>
+    <ul id="reference-event-list" aria-label="Expected crossings in this recording"></ul>
+  </div>
+  <div class="line-summary" id="line-summary-box" aria-labelledby="line-summary-heading">
+    <h3 class="a-h3" id="line-summary-heading">The line as text</h3>
+    <p class="a-help">The same geometry as above, written out: nothing here depends on colour or on the picture.</p>
+    <p id="line-summary" class="line-summary-text" role="status" aria-live="polite" data-testid="line-summary"></p>
+  </div>
+  <p id="line-status" class="a-help" role="status" aria-live="polite"></p>
+  <p id="line-error" class="a-error" role="alert"></p>
+  <div class="line-actions">
+    <button class="a-btn a-btn--primary" id="line-save" type="button" data-needs="label">Save draft and line</button>
+    <button class="a-btn" id="line-clear" type="button" data-needs="label">Clear line</button>
+  </div>
+</section>
+<section class="a-card step" id="bay-section" aria-labelledby="bay-heading" hidden>
+  <h2 class="a-h2" id="bay-heading">Draw and name bays</h2>
+  <p class="a-help">A bay is one named four-corner area on the same picture, like one parking space. Add a bay, set its four corners as percentages from the top-left corner, and name it — the name is yours to change later; a bay's identity is its stable ID, so renaming a bay never loses its history. An outline that crosses itself ("a bowtie") is refused — a bay's outline must not overlap itself — and corners always stay inside the picture.</p>
+  <div class="line-fields">
+    <div class="a-field"><label class="a-label" for="bay-name">Bay name</label><input class="a-input" id="bay-name" maxlength="80" data-needs="label" placeholder="e.g. Bay 1"></div>
+    <div class="a-field"><label class="a-label" for="bay-zone">Zone or area (optional)</label><input class="a-input" id="bay-zone" maxlength="80" data-needs="label" data-testid="bay-zone" placeholder="e.g. North row"></div>
+    <div class="a-field"><label class="a-label" for="bay-observability">Bay status &amp; observability</label><select class="a-input" id="bay-observability" data-needs="label" data-testid="bay-observability">
+      <option value="observable">Observable (active in usable capacity)</option>
+      <option value="unobservable">Unobservable (blocked view — reports as Unknown, never Free)</option>
+      <option value="disabled">Disabled (out of service — excluded from usable capacity)</option>
+    </select></div>
+    <div class="a-field"><label class="a-label" for="bay-disabled-reason">Reason when unobservable or disabled (optional)</label><input class="a-input" id="bay-disabled-reason" maxlength="160" data-needs="label" data-testid="bay-disabled-reason" placeholder="e.g. Pillar blocks view or coned off"></div>
+    <div class="a-field"><label class="a-label" for="bay-capacity">Space capacity (default 1)</label><input class="a-input" type="number" id="bay-capacity" min="1" max="10000" step="1" data-needs="label" data-testid="bay-capacity" placeholder="1"></div>
+  </div>
+  <button class="a-btn" id="bay-frame" type="button" data-needs="label">Use current video frame</button>
+  <canvas id="bay-canvas" class="line-canvas" width="640" height="360" tabindex="0" role="img" aria-label="Video frame for choosing a bay's four corners. Drag a corner to move it, focus this picture and use the arrow keys to move the chosen corner, or type positions into the fields below. The bays' state is always written out in the text summary further down."></canvas>
+  <div class="bay-actions">
+    <button class="a-btn" id="bay-add" type="button" data-needs="label" data-testid="bay-add">Add a bay</button>
+    <button class="a-btn" id="bay-remove" type="button" data-needs="label" data-testid="bay-remove">Remove this bay</button>
+    <button class="a-btn" id="bay-duplicate" type="button" data-needs="label" data-testid="bay-duplicate">Duplicate this bay</button>
+    <button class="a-btn" id="bay-rename" type="button" data-needs="label" data-testid="bay-rename">Apply the name above</button>
+  </div>
+  <div class="line-fields">
+    <div class="a-field"><label class="a-label" for="bay-corner-0-x">Corner 1: left to right (%)</label><input class="a-input" type="number" id="bay-corner-0-x" min="0" max="100" step="any" data-needs="label" aria-describedby="bay-summary"></div>
+    <div class="a-field"><label class="a-label" for="bay-corner-0-y">Corner 1: top to bottom (%)</label><input class="a-input" type="number" id="bay-corner-0-y" min="0" max="100" step="any" data-needs="label" aria-describedby="bay-summary"></div>
+    <div class="a-field"><label class="a-label" for="bay-corner-1-x">Corner 2: left to right (%)</label><input class="a-input" type="number" id="bay-corner-1-x" min="0" max="100" step="any" data-needs="label" aria-describedby="bay-summary"></div>
+    <div class="a-field"><label class="a-label" for="bay-corner-1-y">Corner 2: top to bottom (%)</label><input class="a-input" type="number" id="bay-corner-1-y" min="0" max="100" step="any" data-needs="label" aria-describedby="bay-summary"></div>
+    <div class="a-field"><label class="a-label" for="bay-corner-2-x">Corner 3: left to right (%)</label><input class="a-input" type="number" id="bay-corner-2-x" min="0" max="100" step="any" data-needs="label" aria-describedby="bay-summary"></div>
+    <div class="a-field"><label class="a-label" for="bay-corner-2-y">Corner 3: top to bottom (%)</label><input class="a-input" type="number" id="bay-corner-2-y" min="0" max="100" step="any" data-needs="label" aria-describedby="bay-summary"></div>
+    <div class="a-field"><label class="a-label" for="bay-corner-3-x">Corner 4: left to right (%)</label><input class="a-input" type="number" id="bay-corner-3-x" min="0" max="100" step="any" data-needs="label" aria-describedby="bay-summary"></div>
+    <div class="a-field"><label class="a-label" for="bay-corner-3-y">Corner 4: top to bottom (%)</label><input class="a-input" type="number" id="bay-corner-3-y" min="0" max="100" step="any" data-needs="label" aria-describedby="bay-summary"></div>
+  </div>
+  <div class="line-nudge" id="bay-nudge" aria-labelledby="bay-nudge-heading">
+    <h3 class="a-h3" id="bay-nudge-heading">Move the corners with the keyboard</h3>
+    <p class="a-help">First choose a corner with its buttons, then move it with the four arrow buttons: one press is a fine step of 0.001 of the picture, and holding Shift makes it a coarse step of 0.01. The corner never leaves the picture, so a step that would cross an edge is held at that edge. Arrow keys also work directly in the position fields. Dragging a corner is never required.</p>
+    <div class="line-nudge-point">
+      <span class="a-label" id="bay-select-label">Bay to edit</span>
+      <select class="a-input" id="bay-select" data-needs="label" aria-labelledby="bay-select-label"></select>
+    </div>
+    <div class="line-nudge-point">
+      <span class="a-label" id="bay-nudge-point-label">Corner to move</span>
+      <div class="line-nudge-buttons" role="group" aria-labelledby="bay-nudge-point-label">
+        <button class="a-btn" id="bay-select-corner-0" type="button" aria-pressed="false" data-testid="bay-select-corner-0">Corner 1</button>
+        <button class="a-btn" id="bay-select-corner-1" type="button" aria-pressed="false" data-testid="bay-select-corner-1">Corner 2</button>
+        <button class="a-btn" id="bay-select-corner-2" type="button" aria-pressed="false" data-testid="bay-select-corner-2">Corner 3</button>
+        <button class="a-btn" id="bay-select-corner-3" type="button" aria-pressed="false" data-testid="bay-select-corner-3">Corner 4</button>
+      </div>
+    </div>
+    <div class="line-nudge-move">
+      <span class="a-label" id="bay-nudge-move-label">Move the chosen corner</span>
+      <div class="line-nudge-buttons" role="group" aria-labelledby="bay-nudge-move-label">
+        <button class="a-btn" id="bay-move-left" type="button" data-testid="bay-move-left">Left</button>
+        <button class="a-btn" id="bay-move-right" type="button" data-testid="bay-move-right">Right</button>
+        <button class="a-btn" id="bay-move-up" type="button" data-testid="bay-move-up">Up</button>
+        <button class="a-btn" id="bay-move-down" type="button" data-testid="bay-move-down">Down</button>
+      </div>
+    </div>
+  </div>
+  <div class="line-history" id="bay-history" aria-labelledby="bay-history-heading">
+    <h3 class="a-h3" id="bay-history-heading">Undo and redo</h3>
+    <p class="a-help">Undo steps back through this session's corner moves, additions, removals, duplicates and renames, one change at a time, up to the point where the bays were last saved or loaded. Redo puts a step back. Saving the draft does not erase the session's history, but undo never reaches past the last saved state into older work.</p>
+    <div class="line-history-buttons">
+      <button class="a-btn" id="bay-undo" type="button" data-testid="bay-undo">Undo</button>
+      <button class="a-btn" id="bay-redo" type="button" data-testid="bay-redo">Redo</button>
+    </div>
+  </div>
+  <div class="line-summary" id="bay-summary-box" aria-labelledby="bay-summary-heading">
+    <h3 class="a-h3" id="bay-summary-heading">The bays as text</h3>
+    <p class="a-help">The same geometry as above, written out: nothing here depends on colour or on the picture.</p>
+    <p id="bay-summary" class="line-summary-text" role="status" aria-live="polite" data-testid="bay-summary"></p>
+  </div>
+  <p id="bay-status" class="a-help" role="status" aria-live="polite"></p>
+  <p id="bay-error" class="a-error" role="alert"></p>
+  <div class="line-actions">
+    <button class="a-btn a-btn--primary" id="bay-save" type="button" data-needs="label" data-testid="bay-save">Save draft and bays</button>
+    <button class="a-btn" id="bay-clear" type="button" data-needs="label">Clear bays</button>
+  </div>
+</section>
+<section class="section" aria-labelledby="draft-list-heading">
+  <h2 class="a-h2" id="draft-list-heading">Your saved drafts</h2>
+  <p id="draft-list-status" role="status">Loading drafts…</p>
+  <ul id="draft-list"></ul>
+</section>
+<section class="a-card step" id="operation-setup" aria-labelledby="operation-heading">
+  <h2 class="a-h2" id="operation-heading">Operation setup</h2>
+  <p class="a-help">An operation is where a draft will one day run: one site, one source of pictures, and the frozen versions of every choice. Create the site, source and operation here; attach a draft to it below once one is selected.</p>
+  <p id="draft-operation-line" class="a-help" hidden></p>
+  <div id="attach-area"></div>
+  <p id="attach-status" class="a-help" role="status" aria-live="polite"></p>
+  <p id="attach-error" class="a-error" role="alert"></p>
+  <h3 class="a-h3">Your operations</h3>
+  <ul id="operation-list" class="op-rows"></ul>
+  <details class="op-details" id="create-site-details">
+    <summary>Create a site</summary>
+    <p class="a-help">A site is a place, like one shop. Sites are private to you.</p>
+    <div class="line-fields">
+      <div class="a-field"><label class="a-label" for="site-name">Site name</label><input class="a-input" id="site-name" maxlength="120" placeholder="e.g. Kuala Lumpur shop" data-needs="label"></div>
+      <div class="a-field"><label class="a-label" for="site-timezone">Time zone</label><input class="a-input" id="site-timezone" maxlength="64" placeholder="e.g. Asia/Kuala_Lumpur" data-needs="label"></div>
+    </div>
+    <p id="site-status" class="a-help" role="status" aria-live="polite"></p>
+    <p id="site-error" class="a-error" role="alert"></p>
+    <button class="a-btn" type="button" id="site-create" data-needs="label" data-testid="create-site">Create site</button>
+  </details>
+  <details class="op-details" id="create-source-details">
+    <summary>Add a source to a site</summary>
+    <p class="a-help">A source is where pictures come from, like one camera or a set of recordings.</p>
+    <div class="line-fields">
+      <div class="a-field"><label class="a-label" for="source-site">Site</label><select class="a-input" id="source-site" data-needs="label"></select></div>
+      <div class="a-field"><label class="a-label" for="source-name">Source name</label><input class="a-input" id="source-name" maxlength="120" placeholder="e.g. Front entrance" data-needs="label"></div>
+      <div class="a-field"><label class="a-label" for="source-kind">Kind</label><select class="a-input" id="source-kind" data-needs="label">
+        <option value="recorded_video">Recorded video</option>
+        <option value="camera">Camera</option>
+        <option value="image_collection">Image collection</option>
+      </select></div>
+    </div>
+    <p id="source-status" class="a-help" role="status" aria-live="polite"></p>
+    <p id="source-error" class="a-error" role="alert"></p>
+    <button class="a-btn" type="button" id="source-create" data-needs="label" data-testid="create-source">Add source</button>
+  </details>
+  <details class="op-details" id="live-rtsp-details" data-testid="live-rtsp-panel">
+    <summary>Live RTSP preview (camera sources)</summary>
+    <p class="a-help">Connect one approved RTSP camera for a short check. Only H.264 over TCP is supported. Put the password in the source credential — never in the URL. The server operator must list the camera host in <code>ATHENA_APPROVED_RTSP_HOSTS</code>.</p>
+    <div class="line-fields">
+      <div class="a-field"><label class="a-label" for="live-rtsp-source">Camera source</label><select class="a-input" id="live-rtsp-source" data-needs="label" data-testid="live-rtsp-source"></select></div>
+      <div class="a-field"><label class="a-label" for="live-rtsp-url">RTSP URL (no password)</label><input class="a-input" id="live-rtsp-url" maxlength="512" placeholder="rtsp://cam.site.local/stream1" data-needs="label" data-testid="live-rtsp-url"></div>
+      <div class="a-field"><label class="a-label" for="live-rtsp-username">Username (optional)</label><input class="a-input" id="live-rtsp-username" maxlength="128" autocomplete="username" data-needs="label" data-testid="live-rtsp-username"></div>
+      <div class="a-field"><label class="a-label" for="live-rtsp-password">Password (stored as source credential)</label><input class="a-input" id="live-rtsp-password" type="password" maxlength="256" autocomplete="current-password" data-needs="label" data-testid="live-rtsp-password"></div>
+    </div>
+    <p id="live-rtsp-status" class="a-help" role="status" aria-live="polite" data-testid="live-rtsp-status"></p>
+    <p id="live-rtsp-error" class="a-error" role="alert" data-testid="live-rtsp-error"></p>
+    <p id="live-rtsp-category" class="a-help" hidden data-testid="live-rtsp-category"></p>
+    <button class="a-btn" type="button" id="live-rtsp-save-password" data-needs="label" data-testid="live-rtsp-save-password">Save password</button>
+    <button class="a-btn a-btn--primary" type="button" id="live-rtsp-preview" data-needs="label" data-testid="live-rtsp-preview">Connect &amp; preview</button>
+    <div id="live-rtsp-preview-wrap" hidden data-testid="live-rtsp-preview-wrap">
+      <p id="live-rtsp-stream-info" class="a-help" data-testid="live-rtsp-stream-info"></p>
+      <img id="live-rtsp-frame" alt="Live camera preview frame" data-testid="live-rtsp-frame">
+    </div>
+  </details>
+  <details class="op-details" id="create-operation-details">
+    <summary>Create an operation</summary>
+    <p class="a-help">An operation ties one site and one source to a name; a draft is attached to exactly one operation.</p>
+    <div class="line-fields">
+      <div class="a-field"><label class="a-label" for="operation-site">Site</label><select class="a-input" id="operation-site" data-needs="label"></select></div>
+      <div class="a-field"><label class="a-label" for="operation-source">Source (must belong to the site)</label><select class="a-input" id="operation-source" data-needs="label"></select></div>
+      <div class="a-field"><label class="a-label" for="operation-name">Operation name</label><input class="a-input" id="operation-name" maxlength="120" placeholder="e.g. Shop entrance counter" data-needs="label"></div>
+    </div>
+    <p id="operation-create-status" class="a-help" role="status" aria-live="polite"></p>
+    <p id="operation-create-error" class="a-error" role="alert"></p>
+    <button class="a-btn" type="button" id="operation-create" data-needs="label" data-testid="create-operation">Create operation</button>
+  </details>
+  <p id="operation-status" class="a-help" role="status" aria-live="polite" hidden></p>
+  <p id="operation-error" class="a-error" role="alert"></p>
+  <h3 class="a-h3">Your sites</h3>
+  <ul id="site-list" class="op-rows"></ul>
+</section>
+<section class="a-card step" id="pin-section" aria-labelledby="pins-heading" hidden>
+  <h2 class="a-h2" id="pins-heading">Frozen versions pinned to this draft</h2>
+  <p class="a-help">A pin locks one frozen version of a choice into the draft. A release candidate can only be assembled once every part is pinned.</p>
+  <div id="pin-fields" class="line-fields"></div>
+  <p id="pin-status" class="a-help" role="status" aria-live="polite"></p>
+  <p id="pin-error" class="a-error" role="alert"></p>
+</section>
+<section class="section" id="creator-section" aria-labelledby="creators-heading" hidden>
+  <h2 class="a-h2" id="creators-heading">Freeze new versions</h2>
+  <p class="a-help">Each card below saves today's choices as a new frozen version for this operation. Frozen versions never change afterwards.</p>
+  <p id="creator-status" class="a-help" role="status" aria-live="polite"></p>
+  <p id="creator-error" class="a-error" role="alert"></p>
+  <div id="operation-creators" class="op-creators"></div>
+</section>
+<section class="a-card step" id="release-section" aria-labelledby="release-heading" hidden>
+  <h2 class="a-h2" id="release-heading">Release candidates</h2>
+  <p id="release-status" class="a-help" role="status" aria-live="polite"></p>
+  <p id="release-error" class="a-error" role="alert"></p>
+  <div id="release-area"></div>
+  <div id="diagnosis-panel" class="op-diagnosis" data-testid="diagnosis-panel" hidden aria-live="polite"></div>
+</section>
+<section class="a-card step" id="review-queue-section" aria-labelledby="review-queue-heading" data-testid="review-queue-section" hidden>
+  <h2 class="a-h2" id="review-queue-heading">Review queue and training groups</h2>
+  <p class="a-help">Review proposed misses and extras before accepting them as verified truth. Pending proposals stay separate from accepted examples, and examples from the same recording or session always stay together in one group (Training, Checking, or Final test).</p>
+  <p id="review-queue-status" class="a-help" role="status" aria-live="polite"></p>
+  <p id="review-queue-error" class="a-error" role="alert"></p>
+  <div id="review-queue-capture" class="rq-capture" hidden></div>
+  <div id="review-queue-summary" class="rq-summary" data-testid="review-queue-summary"></div>
+  <div id="review-queue-controls" class="rq-controls"></div>
+  <ul id="review-queue-list" class="op-rows" data-testid="review-queue-list"></ul>
+  <div id="review-queue-negative-form" class="rq-negative"></div>
+  <div id="review-splits-panel" class="rq-splits" data-testid="review-splits-panel"></div>
+</section>
+<section class="a-card step" id="training-frame-section" aria-labelledby="training-frame-heading" data-testid="training-frame-section" hidden>
+  <h2 class="a-h2" id="training-frame-heading">Review training frames (T37)</h2>
+  <p class="a-help">A timestamp is only a pointer into its source video. Extract the private still, draw boxes around the objects the detector should learn, then verify them. For a true negative, confirm the frame is reviewed empty.</p>
+  <p id="training-frame-status" class="a-help" role="status" aria-live="polite">Choose an operation example to begin.</p>
+  <p id="training-frame-error" class="a-error" role="alert"></p>
+  <div class="training-frame-controls">
+    <label for="training-frame-example">Source example</label>
+    <select class="a-select" id="training-frame-example" disabled><option value="">Choose a source example</option></select>
+    <button class="a-btn" type="button" id="training-frame-extract" disabled>Extract or load frame</button>
+  </div>
+  <div class="training-frame-editor">
+    <div class="training-frame-stage">
+      <img id="training-frame-image" alt="Extracted source video frame for annotation" hidden>
+      <canvas id="training-frame-canvas" aria-label="Draw a detector box by dragging on the frame" hidden></canvas>
+    </div>
+    <p class="a-help">Choose a class label, then drag on the image to draw each box. Coordinates are saved as fractions of the original frame.</p>
+    <label for="training-frame-label">Class label</label>
+    <input class="a-input" id="training-frame-label" type="text" maxlength="100" autocomplete="off" value="person">
+    <ul id="training-frame-boxes" class="training-frame-boxes" aria-label="Boxes on this frame"></ul>
+    <div class="training-frame-actions">
+      <button class="a-btn" type="button" id="training-frame-save" disabled>Save boxes</button>
+      <button class="a-btn" type="button" id="training-frame-verify" disabled>Verify labeled frame</button>
+      <button class="a-btn" type="button" id="training-frame-empty" disabled>Confirm reviewed empty</button>
+    </div>
+  </div>
+</section>
+<section class="a-card step" id="teaching-section" aria-labelledby="teaching-heading" data-testid="teaching-section" hidden>
+  <h2 class="a-h2" id="teaching-heading">Guided model teaching (T36)</h2>
+  <p class="a-help">Fine-tune from a compatible approved starting model using verified splits only. Every job freezes the exact data manifest, base model, and training settings; your live release stays untouched.</p>
+  <p id="teaching-status" class="a-help" role="status" aria-live="polite"></p>
+  <p id="teaching-error" class="a-error" role="alert"></p>
+  <div id="teaching-models-area"></div>
+  <div id="teaching-form-area"></div>
+  <ul id="teaching-jobs-list" class="op-rows" data-testid="teaching-jobs-list"></ul>
+</section>
+<section class="a-card step" id="preflight-section" aria-labelledby="preflight-heading" hidden>
+  <h2 class="a-h2" id="preflight-heading">Is this server ready?</h2>
+  <p class="a-help">Before anything runs, Athena checks the parts of the environment an operation depends on. Each line says who can fix it and how; a missing part never looks like a queued test.</p>
+  <p id="preflight-status" role="status" aria-live="polite">Checking this server…</p>
+  <ul id="preflight-list" class="op-rows" data-testid="preflight-list"></ul>
+  <p><button class="a-btn" type="button" id="preflight-refresh" data-testid="preflight-refresh">Check again</button></p>
+</section>
+<section class="a-card step" id="view-health-section" aria-labelledby="view-health-heading" data-testid="view-health">
+  <h2 class="a-h2" id="view-health-heading">Is the view suitable?</h2>
+  <p class="a-help">For each source with a recording, Athena measures the view from the actual stored video: picture coverage, day and night examples, frame age and gaps, and a simple obstruction check. Anything unsuitable names one next step — an installer action, or recording a test clip. Object size is your estimate, not a measurement: it depends on how far people are from the camera.</p>
+  <p id="view-health-status" class="a-help" role="status" aria-live="polite">Loading view health…</p>
+  <div id="view-health-sources"></div>
+</section>
+<details class="op-details twin-preview" data-testid="twin-preview">
+  <summary>Digital twin preview</summary>
+  <div class="twin-preview__content">
+    <p class="a-help">Illustrative placeholder, not live. The initial 3D sketch is not a model of your facility.</p>
+    <p><strong>No data source connected</strong></p>
+    <p class="a-help">No camera, sensor readings, or equipment status is connected. Choose a self-contained GLB or glTF file up to 50 MB to view it locally; files are not uploaded or saved. External model resources and compressed extensions are not supported.</p>
+    <label class="a-label" for="twin-file">Choose a local GLB or self-contained glTF model</label>
+    <input class="a-input" type="file" id="twin-file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json">
+    <p id="twin-model-status" class="a-help" role="status" aria-live="polite">Showing illustrative placeholder.</p>
+    <canvas id="twin-model-canvas" width="720" height="360" role="img" aria-label="3D model preview; no live data connected"></canvas>
+    <p class="twin-preview__controls"><button class="a-btn" type="button" id="twin-left">Rotate view left</button> <button class="a-btn" type="button" id="twin-right">Rotate view right</button> <button class="a-btn" type="button" id="twin-reset">Reset view</button></p>
+    <p id="twin-status" class="a-help" role="status" aria-live="polite"></p>
+  </div>
+</details>
+{% endblock %}
+{% block scripts %}<script src="{% static 'projects/replay-surface.js' %}"></script><script src="{% static 'projects/operation-bays-util.js' %}"></script><script src="{% static 'projects/operation-line.js' %}"></script><script src="{% static 'projects/operation-bays.js' %}"></script><script src="{% static 'projects/operation-drafts.js' %}"></script><script src="{% static 'projects/operation-diagnosis.js' %}"></script><script src="{% static 'projects/operation-versions.js' %}"></script><script src="{% static 'projects/operation-review-queue.js' %}"></script><script src="{% static 'projects/operation-training-frames.js' %}"></script><script src="{% static 'projects/operation-teaching.js' %}"></script><script src="{% static 'projects/live-rtsp.js' %}"></script><script src="{% static 'projects/operation-setup-guide.js' %}"></script><script src="{% static 'projects/operation-preflight.js' %}"></script><script src="{% static 'projects/view-health.js' %}"></script><script src="{% static 'projects/twin-viewer.bundle.js' %}" defer></script>{% endblock %}

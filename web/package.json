@@ -1,0 +1,11 @@
+{
+  "name": "athena-os-web-assets",
+  "private": true,
+  "scripts": {
+    "build:detector-discovery": "tailwindcss -i tailwind-detector.css -o projects/static/projects/detector-discovery-tailwind.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.10",
+    "tailwindcss": "^4.1.10"
+  }
+}
