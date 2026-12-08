@@ -54,11 +54,20 @@ Check-screen corrections can be pulled back as Needs-review data for the next ro
 **Custom-detector discovery (1.13.0).** A guided, resumable planning draft can capture a proposed task,
 evidence, source, workflow, and project setup; user confirmation creates an immutable specification
 revision and hands the plan to a custom-detector project. This is planning only: it does not connect
-equipment or data sources, ingest data, train or run models, or publish a working screen or HUD.
+equipment or data sources, ingest data, train or run models, or publish a working screen or HUD. The
+discovery wizard includes an isometric plant-room scene, a modality-driven HUD preview, a deterministic
+context-JSON contract, and a Claude-model label toggle (simulated layout only — no model is called).
+
+**Challenge 02 — Safer Urban Mobility (1.13.0).** A standalone challenge page at `/challenges/vehicles`
+demonstrates how detector discovery maps to a real-world problem: detecting unsafe vehicle behaviour or
+traffic incidents using 5G edge and synthetic data. It walks through a three-step workflow (detect issue,
+verify evidence, guard false alarms) with a simulated live demo and scenario loader. This is a prototype
+demonstration; it does not connect to live traffic systems or dispatch real alerts.
 
 | Capability | What exists | Not included |
 |---|---|---|
-| Custom-detector discovery | Save/resume a planning draft; confirm an immutable specification revision; hand off to a project | Equipment/data connections, ingestion, training/inference, and live or published HUD |
+| Custom-detector discovery | Save/resume a planning draft; confirm an immutable specification revision; hand off to a project; modality-driven HUD preview with shared config; isometric scene; deterministic JSON contract | Equipment/data connections, ingestion, training/inference, and live or published HUD |
+| Challenge 02 (Safer Urban Mobility) | Three-step detect → verify → guard workflow; simulated live demo; scenario loader; Tailwind-styled HUD sharing detector-discovery tokens | Live traffic-system connections, real 5G edge ingestion, dispatch of real alerts |
 
 **What a first run looks like.** Install, complete first-run setup (first account is administrator), open
 home, connect an AI model if you want instant photo inspections, or open **Custom detectors** for the
@@ -154,7 +163,7 @@ Recent console tags on `main` (feature commits):
 
 | Version | Headline |
 |---|---|
-| **1.13.0** | Guided custom-detector planning, resumable drafts, and confirmed-specification project handoff |
+| **1.13.0** | Guided custom-detector planning, resumable drafts, confirmed-specification project handoff; modality-driven HUD preview and isometric scene; Challenge 02 Safer Urban Mobility demonstration page |
 | **1.12.1** | Preserve recorded presentation frames and prevent stale training-frame review responses |
 | **1.12.0** | Local digital twin model preview; theme-aware training-frame fixes and browser coverage |
 | **1.11.3** | Fix primary-button and selected-example text contrast on the public landing page |
@@ -177,9 +186,11 @@ contracts stabilise.
 ## What exists today
 
 - **Athena console** (`web/`, Django): **Athena OS** shell (light theme + optional control-room dark mode), home for photo
-  inspections, custom-detector discovery planning and projects across seven recipes, labelling with optional SAM +
+  inspections, custom-detector discovery planning (with modality-driven HUD preview and isometric plant-room scene) and
+  projects across seven recipes, labelling with optional SAM +
   CLIP suggestions that stay
-  **Needs review** until accepted, people-counting drafts, AI model settings, access roles. Self-hosting:
+  **Needs review** until accepted, people-counting drafts, a Safer Urban Mobility challenge demonstration page, AI model
+  settings, access roles. Self-hosting:
   [`web/DEPLOYMENT.md`](web/DEPLOYMENT.md); developer notes: [`web/README.md`](web/README.md); design contract:
   [`docs/design/DESIGN.md`](docs/design/DESIGN.md).
 - **Dataset versioning and export (JSON API plus a "Make a training set" console panel)**: immutable numbered versions of the

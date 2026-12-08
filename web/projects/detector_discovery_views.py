@@ -37,7 +37,7 @@ def _serialize(draft):
 @access()
 @require_http_methods(["GET"])
 def detector_discovery_page(request):
-    return TemplateResponse(request, "projects/detector_discovery.html")
+    return TemplateResponse(request, "projects/detector_discovery.html", {"nav": "detectors"})
 
 
 @access(GET=VIEW, POST=LABEL)

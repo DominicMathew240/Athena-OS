@@ -1,0 +1,293 @@
+{% extends "projects/app_base.html" %}
+{% load static %}
+{% block title %}Safer Urban Mobility · Challenge 02{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'projects/detector-discovery-tailwind.css' %}">
+<link rel="stylesheet" href="{% static 'projects/challenge-vehicles.css' %}">
+{% endblock %}
+{% block content %}
+<div class="cv-root text-a-text" data-testid="challenge-vehicles-root">
+
+  <!-- Header -->
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div class="a-crumbs"><a href="{% url 'dashboard' %}">Custom detectors</a><span aria-hidden="true">/</span><span>Challenge 02</span></div>
+      <h1 class="mt-1 font-display text-2xl font-extrabold tracking-tight text-a-text sm:text-3xl">Safer Urban Mobility &amp; Incident Detection</h1>
+      <p class="mt-1 max-w-2xl text-sm text-a-muted">How might we use AI and 5G to detect unsafe vehicle behaviour or traffic incidents and deliver timely, location-specific alerts that support safer vehicle movement and coordinated responses?</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="inline-flex items-center rounded-full border border-a-line bg-a-surface px-3 py-1.5 font-mono text-xs text-a-muted">5G edge · synthetic data</span>
+      <button type="button" id="cv-demo" class="a-btn a-btn--primary a-btn--sm" data-testid="challenge-play-demo" data-playing="false">Play live demo</button>
+      <button type="button" id="cv-example" class="a-btn a-btn--sm" data-testid="challenge-load-example">Load scenario</button>
+      <button type="button" data-theme-toggle class="a-btn a-btn--sm" aria-pressed="false">Theme</button>
+    </div>
+  </div>
+
+  <!-- Workflow steps nav -->
+  <nav id="cv-steps" class="cv-step-nav" aria-label="Workflow steps" data-testid="challenge-step-nav">
+    <button type="button" data-step="0" aria-current="step" class="cv-step-btn"><span class="cv-step-num">01</span> Detect issue</button>
+    <button type="button" data-step="1" class="cv-step-btn"><span class="cv-step-num">02</span> Verify evidence</button>
+    <button type="button" data-step="2" class="cv-step-btn"><span class="cv-step-num">03</span> Guard false alarms</button>
+    <button type="button" data-step="3" class="cv-step-btn"><span class="cv-step-num">04</span> Coordinate response</button>
+    <button type="button" data-step="4" class="cv-step-btn"><span class="cv-step-num">05</span> Generate HUD</button>
+  </nav>
+
+  <p id="cv-message" class="mb-3 min-h-[1.5rem] text-sm font-medium text-a-muted" role="status" aria-live="polite"></p>
+
+  <div class="cv-layout grid gap-3">
+    <!-- Left: workflow form -->
+    <section class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-a-line bg-a-surface p-4 shadow-sm">
+      <form id="cv-wizard" class="flex min-h-0 flex-col overflow-hidden" aria-label="Urban mobility incident detection workflow">
+
+        <!-- Step 0: Detect issue -->
+        <fieldset data-panel="0" class="space-y-3">
+          <legend class="font-mono text-xs font-semibold uppercase tracking-wider text-a-accent">1 · Detect the safety issue</legend>
+          <h2 class="font-display text-lg font-bold text-a-text">Which unsafe vehicle behaviour should the detector watch for?</h2>
+          <div id="cv-chip-issues" class="flex flex-wrap gap-2" role="group" aria-label="Safety issue types"></div>
+          <div class="grid gap-3">
+            <label class="block text-sm font-semibold text-a-text">Site / location
+              <input name="location" maxlength="160" placeholder="e.g. Building A entrance junction" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-location">
+            </label>
+            <label class="block text-sm font-semibold text-a-text">Normal baseline speed
+              <input name="baseline_speed" maxlength="30" placeholder="e.g. 31 km/h" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-baseline">
+            </label>
+          </div>
+          <label class="block text-sm font-semibold text-a-text">Approach zones to monitor
+            <textarea name="approaches" rows="3" maxlength="300" placeholder="e.g. North approach, South approach, Pedestrian crossing" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-approaches"></textarea>
+          </label>
+          <p class="text-xs text-a-muted">Defines which behaviours the detector flags: speeding, wrong-way movement, or obstructed access at building entrances, internal roads, and transit hubs.</p>
+        </fieldset>
+
+        <!-- Step 1: Verify evidence -->
+        <fieldset data-panel="1" hidden class="space-y-3">
+          <legend class="font-mono text-xs font-semibold uppercase tracking-wider text-a-accent">2 · Verify evidence</legend>
+          <h2 class="font-display text-lg font-bold text-a-text">What evidence does the team need to confirm the alert?</h2>
+          <div id="cv-chip-evidence" class="flex flex-wrap gap-2" role="group" aria-label="Evidence types"></div>
+          <div class="grid gap-3">
+            <label class="block text-sm font-semibold text-a-text">Detection threshold
+              <input name="threshold" maxlength="60" placeholder="e.g. Speed drops below 9 km/h for 60s" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-threshold">
+            </label>
+            <label class="block text-sm font-semibold text-a-text">Queue count trigger
+              <input name="queue_trigger" maxlength="30" placeholder="e.g. 6+ queued vehicles" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-queue">
+            </label>
+          </div>
+          <label class="block text-sm font-semibold text-a-text">Supporting evidence to attach
+            <textarea name="evidence_desc" rows="3" maxlength="500" placeholder="e.g. 5G edge snapshot, timestamped telemetry, camera clip before and during" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-evidence"></textarea>
+          </label>
+          <p class="text-xs text-a-muted">Supporting evidence and timestamps let the team confirm the alert quickly. A human must verify before issuing an advisory.</p>
+        </fieldset>
+
+        <!-- Step 2: Guard false alarms -->
+        <fieldset data-panel="2" hidden class="space-y-3">
+          <legend class="font-mono text-xs font-semibold uppercase tracking-wider text-a-accent">3 · Guard against false alarms</legend>
+          <h2 class="font-display text-lg font-bold text-a-text">How do we distinguish a genuine hazard from routine congestion?</h2>
+          <div id="cv-chip-guards" class="flex flex-wrap gap-2" role="group" aria-label="False-alarm guard rules"></div>
+          <div class="grid gap-3">
+            <label class="block text-sm font-semibold text-a-text">Stale-data timeout
+              <input name="stale_timeout" maxlength="30" placeholder="e.g. 30s without update" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-stale">
+            </label>
+            <label class="block text-sm font-semibold text-a-text">Cycle comparison window
+              <input name="cycle_window" maxlength="60" placeholder="e.g. Compare 3 consecutive signal cycles" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-cycle">
+            </label>
+          </div>
+          <label class="block text-sm font-semibold text-a-text">Exclusions (routine events to ignore)
+            <textarea name="exclusions" rows="3" maxlength="300" placeholder="e.g. Red light stops, drop-off pauses, signal-cycle queues" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-exclusions"></textarea>
+          </label>
+          <p class="text-xs text-a-muted">Compare consecutive cycles and dwell duration so routine drop-offs or signal waits do not trigger false incident alarms. Mark unverified detections clearly.</p>
+        </fieldset>
+
+        <!-- Step 3: Coordinate response -->
+        <fieldset data-panel="3" hidden class="space-y-3">
+          <legend class="font-mono text-xs font-semibold uppercase tracking-wider text-a-accent">4 · Coordinate response</legend>
+          <h2 class="font-display text-lg font-bold text-a-text">How should security and traffic teams respond?</h2>
+          <div id="cv-chip-response" class="flex flex-wrap gap-2" role="group" aria-label="Response actions"></div>
+          <div class="grid gap-3">
+            <label class="block text-sm font-semibold text-a-text">Urgency levels
+              <input name="urgency" maxlength="100" placeholder="e.g. Advisory, Warning, Critical" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-urgency">
+            </label>
+            <label class="block text-sm font-semibold text-a-text">Response owner
+              <input name="responder" maxlength="160" placeholder="e.g. Ground marshal + security lead" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-responder">
+            </label>
+          </div>
+          <label class="block text-sm font-semibold text-a-text">Diversion / response plan
+            <textarea name="diversion" rows="3" maxlength="500" placeholder="e.g. Redirect north approach to east access; keep pedestrian crossing and emergency access clear" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-diversion"></textarea>
+          </label>
+          <p class="text-xs text-a-muted">Check downstream capacity and emergency or pedestrian access before recommending an alternate route. Confirm clearance on-site and update the incident timeline.</p>
+        </fieldset>
+
+        <!-- Step 4: Generate HUD -->
+        <fieldset data-panel="4" hidden class="space-y-3">
+          <legend class="font-mono text-xs font-semibold uppercase tracking-wider text-a-accent">5 · Generate HUD</legend>
+          <h2 class="font-display text-lg font-bold text-a-text">Review &amp; generate your incident detection HUD</h2>
+          <div id="cv-review-summary" class="space-y-2"></div>
+          <label class="flex items-start gap-2.5 rounded-xl border border-a-line bg-a-bg p-3 text-sm font-medium text-a-text">
+            <input type="checkbox" name="confirmed" class="mt-1 size-4 shrink-0" data-testid="cv-confirm">
+            <span>I reviewed this plan and confirm the information as entered.</span>
+          </label>
+          <div class="space-y-3 pt-1">
+            <h3 class="font-display text-base font-bold text-a-text">Detector configuration</h3>
+            <div class="grid gap-3">
+              <label class="block text-sm font-semibold text-a-text">Detector name
+                <input name="detector_name" maxlength="120" required placeholder="e.g. Junction A incident detector" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-name">
+              </label>
+              <label class="block text-sm font-semibold text-a-text">Data source
+                <select name="data_source" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-source">
+                  <option value="5g_camera">5G edge camera + telemetry</option>
+                  <option value="roadside_sensor">Roadside sensor array</option>
+                  <option value="mixed">Mixed camera + sensor fusion</option>
+                </select>
+              </label>
+            </div>
+            <label class="block text-sm font-semibold text-a-text">Alert labels (comma-separated)
+              <textarea name="alert_labels" rows="3" maxlength="500" placeholder="e.g. normal, speeding, wrong_way, obstructed_access, queue_buildup" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent" data-testid="cv-input-labels"></textarea>
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <button type="button" id="cv-generate" class="a-btn a-btn--primary" data-testid="cv-generate-hud">Generate incident HUD</button>
+          </div>
+        </fieldset>
+
+        <!-- Nav buttons -->
+        <div class="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-a-line pt-3">
+          <button type="button" id="cv-back" class="a-btn a-btn--sm" disabled>← Back</button>
+          <button type="button" id="cv-next" class="a-btn a-btn--primary a-btn--sm">Next →</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Right: isometric scene + interactive HUD -->
+    <section class="min-w-0 rounded-2xl border border-a-line bg-a-surface p-3 shadow-sm" aria-labelledby="cv-scenetag">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="cv-scenetag" class="font-mono text-xs uppercase tracking-wider text-a-muted">Scene · 3 stages</span>
+          <span class="inline-flex items-center gap-1.5 rounded-full border border-a-warn-line bg-a-warn-soft px-2.5 py-0.5 font-mono text-[0.68rem] font-bold uppercase tracking-wider text-a-warn"><i class="size-1.5 rounded-full bg-a-warn" aria-hidden="true"></i>Simulated · not connected</span>
+        </div>
+        <div id="cv-sim" class="flex gap-1 text-xs" role="group" aria-label="Junction simulation state" data-testid="cv-sim-controls"></div>
+      </div>
+
+      <!-- Isometric junction SVG -->
+      <svg id="cv-scene" viewBox="0 0 800 560" class="mt-2 h-auto w-full max-w-full" role="img" aria-label="Isometric city junction that lights up as vehicles move through approaches, crossing, and junction lanes" data-testid="cv-isometric-scene"></svg>
+
+      <!-- Scene key -->
+      <div id="cv-scene-key" class="grid grid-cols-1 gap-2 p-1 sm:grid-cols-3" data-testid="cv-scene-key"></div>
+
+      <!-- Readings -->
+      <div id="cv-readings" class="grid grid-cols-1 gap-2 p-1 sm:grid-cols-2 min-[1350px]:grid-cols-3" data-testid="cv-readings"></div>
+
+      <!-- Interactive HUD dashboard — hidden until generated -->
+      <div id="cv-hud-dashboard" hidden data-testid="cv-hud-dashboard">
+        <!-- HUD header -->
+        <div class="cv-hud-bar mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-a-line bg-a-bg p-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 id="cv-hud-title" class="font-display text-sm font-bold text-a-text">Incident detection HUD</h2>
+            <span id="cv-hud-status" class="font-mono text-xs font-bold uppercase text-a-ok">All clear</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="cv-hud-clock" class="cv-hud-clock font-mono text-xs tabular-nums text-a-muted">--:--:--</span>
+            <button type="button" id="cv-hud-close" class="a-btn a-btn--sm" data-testid="cv-hud-close">Close HUD</button>
+          </div>
+        </div>
+
+        <!-- HUD body: camera feed + live telemetry tabs -->
+        <div class="cv-hud-body mt-2 grid gap-3 lg:grid-cols-[1.3fr_1fr]">
+          <!-- Live camera feed (dummy) -->
+          <div class="cv-hud-camera rounded-xl border border-a-line bg-a-s2 p-3" data-testid="cv-hud-camera">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="cv-rec-dot" aria-hidden="true"></span>
+                <span class="font-mono text-xs font-semibold uppercase tracking-wider text-a-muted">CAM-01 · Traffic light · North approach</span>
+              </div>
+              <div class="flex gap-1" role="group" aria-label="Camera views">
+                <button type="button" class="cv-cam-btn active" data-cam="0" data-testid="cv-cam-0">North</button>
+                <button type="button" class="cv-cam-btn" data-cam="1" data-testid="cv-cam-1">Junction</button>
+                <button type="button" class="cv-cam-btn" data-cam="2" data-testid="cv-cam-2">Crossing</button>
+              </div>
+            </div>
+            <canvas id="cv-camera-canvas" width="480" height="270" class="mt-2 w-full rounded-lg" data-testid="cv-camera-canvas"></canvas>
+            <div class="mt-1.5 flex items-center justify-between gap-2">
+              <span id="cv-cam-label" class="font-mono text-[0.68rem] text-a-muted">5G edge · 1080p · 45ms latency</span>
+              <span id="cv-cam-ts" class="font-mono text-[0.68rem] tabular-nums text-a-muted">--</span>
+            </div>
+          </div>
+
+          <!-- Live telemetry widgets -->
+          <div class="cv-hud-widgets space-y-2" data-testid="cv-hud-widgets">
+            <!-- Speed gauge -->
+            <div class="cv-hud-widget rounded-xl border border-a-line bg-a-bg p-3" data-testid="cv-hud-speed-widget">
+              <div class="flex items-center justify-between gap-2">
+                <small class="font-mono text-xs uppercase tracking-wider text-a-muted">Approach speed</small>
+                <button type="button" class="cv-widget-btn" data-widget="speed" aria-pressed="true">Live</button>
+              </div>
+              <div class="mt-1.5 flex items-end gap-2">
+                <b id="cv-gauge-speed" class="font-mono text-2xl tabular-nums text-a-text">31</b>
+                <span class="mb-1 text-xs text-a-muted">km/h</span>
+                <div class="cv-gauge-track mb-1.5 ml-2 flex-1">
+                  <div id="cv-gauge-speed-bar" class="cv-gauge-fill" style="width: 62%"></div>
+                </div>
+              </div>
+              <p class="mt-1 text-[0.68rem] text-a-muted">Baseline: 31 km/h · Threshold: 9 km/h</p>
+            </div>
+
+            <!-- Queue indicator -->
+            <div class="cv-hud-widget rounded-xl border border-a-line bg-a-bg p-3" data-testid="cv-hud-queue-widget">
+              <div class="flex items-center justify-between gap-2">
+                <small class="font-mono text-xs uppercase tracking-wider text-a-muted">Queued vehicles</small>
+                <button type="button" class="cv-widget-btn" data-widget="queue" aria-pressed="true">Live</button>
+              </div>
+              <div class="mt-1.5 flex items-end gap-2">
+                <b id="cv-gauge-queue" class="font-mono text-2xl tabular-nums text-a-text">0</b>
+                <span class="mb-1 text-xs text-a-muted">vehicles</span>
+              </div>
+              <div id="cv-queue-bars" class="mt-1.5 flex gap-1"></div>
+            </div>
+
+            <!-- Alert log -->
+            <div class="cv-hud-widget rounded-xl border border-a-line bg-a-bg p-3" data-testid="cv-hud-alert-widget">
+              <div class="flex items-center justify-between gap-2">
+                <small class="font-mono text-xs uppercase tracking-wider text-a-muted">Alert log</small>
+                <button type="button" class="cv-widget-btn" data-widget="alerts" aria-pressed="true">Live</button>
+              </div>
+              <ul id="cv-alert-log" class="mt-1.5 space-y-1 font-mono text-[0.68rem] text-a-muted" data-testid="cv-alert-log">
+                <li>Waiting for data…</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- HUD summary -->
+        <div class="mt-2 rounded-xl border border-a-line bg-a-bg p-3">
+          <p class="text-xs font-semibold text-a-text" id="cv-hud-subtitle">Safer urban mobility</p>
+          <p id="cv-hud-description" class="mt-1 text-xs text-a-muted">Complete the workflow to preview an incident detection HUD.</p>
+          <p id="cv-hud-summary" class="mt-2 text-sm text-a-text">Answer the questions to preview a HUD proposal.</p>
+        </div>
+      </div>
+
+      <p class="px-1 pt-2 text-xs text-a-muted">Fictional interface preview only. Synthetic speeds, trajectories, and edge snapshots — not connected to any live traffic system.</p>
+    </section>
+  </div>
+
+  <!-- Incident timeline -->
+  <div class="cv-layout-wide mt-3 grid gap-3">
+    <section class="min-w-0 rounded-2xl border border-a-line bg-a-surface p-4 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-display text-base font-bold text-a-text">Incident timeline</h2>
+        <span class="font-mono text-xs uppercase tracking-wider text-a-muted">Monitor → Detect → Coordinate</span>
+      </div>
+      <div id="cv-timeline" class="mt-3 space-y-2" data-testid="cv-timeline"></div>
+    </section>
+
+    <section class="min-w-0 rounded-2xl border border-a-line bg-a-surface p-4 shadow-sm">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="font-display text-base font-bold text-a-text">System Context JSON</h2>
+        <span id="cv-jsonmeta" class="font-mono text-xs text-a-muted"></span>
+      </div>
+      <pre id="cv-json" class="json mt-2 max-h-96 overflow-auto rounded-xl bg-a-s2 p-3 font-mono text-xs leading-relaxed text-a-text"></pre>
+    </section>
+  </div>
+
+  <p class="mt-3 text-xs text-a-muted">Planning prototype only. Nothing connects to live traffic systems, cameras, or emergency dispatch. Readings are simulated; a person reviews every alert.</p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'projects/challenge-vehicles.js' %}" defer></script>
+{% endblock %}

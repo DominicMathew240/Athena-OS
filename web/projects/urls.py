@@ -26,6 +26,7 @@ from . import (
 urlpatterns = [
     path("", vision_pages.landing_or_home, name="home"),
     path("detectors/discover", detector_discovery_views.detector_discovery_page, name="detector-discovery"),
+    path("challenges/vehicles", vision_pages.challenge_vehicles_page, name="challenge-vehicles"),
     path("api/detector-discovery/catalog", detector_discovery_views.detector_discovery_catalog, name="detector-discovery-catalog"),
     path("api/detector-discovery/drafts", detector_discovery_views.detector_discovery_drafts, name="detector-discovery-drafts"),
     path("api/detector-discovery/drafts/<uuid:draft_id>", detector_discovery_views.detector_discovery_draft, name="detector-discovery-draft"),

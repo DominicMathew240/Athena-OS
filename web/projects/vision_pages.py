@@ -39,6 +39,13 @@ def operations_page(request: HttpRequest):
 @access()
 @require_http_methods(["GET", "HEAD"])
 @ensure_csrf_cookie
+def challenge_vehicles_page(request: HttpRequest):
+    return render(request, "projects/challenge_vehicles.html", {"nav": "detectors"})
+
+
+@access()
+@require_http_methods(["GET", "HEAD"])
+@ensure_csrf_cookie
 def inspect_new(request: HttpRequest):
     chosen = request.GET.get("template", "")
     return render(request, "projects/inspect_new.html", _ctx(

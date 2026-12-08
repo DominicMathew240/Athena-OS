@@ -2424,10 +2424,10 @@ await step("custom detector wizard: save, resume hydrated project details, and h
   await page.waitForFunction(() => document.querySelector('#wizard') && document.querySelector('#message'), null, { timeout: 15000 });
   await page.locator('[data-preset="visual"]').click();
   expect(await page.locator('[name="decision_goal"]').inputValue() === "Find visible defects in inspection images or video" && await page.locator('#quick-hud-title-value').innerText() === "Visual inspection review", "one-click visual starter fills the planning defaults and HUD preview");
-  expect(await page.locator('#quick-model-label').innerText() === "ChatGPT · simulated, not called" && /does not call OpenAI/.test(await page.locator('.quick-hud').innerText()), "ChatGPT HUD preview is explicit and local-only");
+  expect(await page.locator('#quick-model-label').innerText() === "Claude Sonnet 5.5 · simulated, not called" && /does not call any model/.test(await page.locator('.quick-hud').innerText()), "Claude HUD preview is explicit and local-only");
   await page.locator('[name="preview_model"]').selectOption("none");
   expect(await page.locator('#quick-model-label').innerText() === "No model · layout only", "model selection updates HUD labeling without implying inference");
-  await page.locator('[name="preview_model"]').selectOption("chatgpt");
+  await page.locator('[name="preview_model"]').selectOption("claude");
   await page.locator('[name="role"]').fill("Inspection planner");
   await page.locator('[name="industry"]').selectOption("building_operations");
   await page.locator('[name="decision_goal"]').fill("Prioritize visible leak inspection");
@@ -2443,6 +2443,7 @@ await step("custom detector wizard: save, resume hydrated project details, and h
   await page.locator('[name="protocol_custom"]').fill("Uploaded video; no connector");
   await page.locator('[name="output"]').fill("Human-reviewed inspection queue");
   await page.locator('[name="owner"]').fill("Maintenance lead");
+  await page.locator('[data-step="4"]').click();
   await page.locator('[name="confirmed"]').check();
   await page.locator('[name="project_name"]').fill("Browser handoff pump review");
   await page.locator('[name="project_modality"]').selectOption("video");
@@ -2455,7 +2456,7 @@ await step("custom detector wizard: save, resume hydrated project details, and h
   const resumed = await page.evaluate(() => Object.fromEntries(["role", "decision_goal", "asset_type", "observable", "conditions", "source", "sampling", "protocol", "output", "owner", "project_name", "project_modality", "project_task", "project_labels"].map((name) => [name, document.querySelector(`[name="${name}"]`).value])));
   expect(resumed.project_name === "Browser handoff pump review" && resumed.project_modality === "video" && resumed.project_task === "Identify visible pump leaks" && resumed.project_labels === "leak, seal wear", "project setup values hydrate after a full browser reload", JSON.stringify(resumed));
   expect(resumed.decision_goal === "Prioritize visible leak inspection" && resumed.observable === "Visible moisture around seal" && resumed.source === "Technician-captured video", "wizard decision, evidence, and source values hydrate after reload", JSON.stringify(resumed));
-  await page.locator('[data-step="3"]').click();
+  await page.locator('[data-step="4"]').click();
   await page.locator('#finalize').click();
   await page.waitForFunction(() => /created and linked to confirmed specification revision/.test(document.querySelector('#message')?.textContent || ""), null, { timeout: 15000 });
   const handoff = await page.evaluate(async () => {
