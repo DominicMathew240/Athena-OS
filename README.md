@@ -60,8 +60,9 @@ context-JSON contract, and a Claude-model label toggle (simulated layout only �
 
 ### Detector discovery in action
 
-The wizard asks five short questions — role/goal, asset/failure, environment/sensors, data in/out, and
+The wizard currently has five stages — role/goal, asset/failure, environment/sensors, data in/out, and
 project setup — then previews a modality-aware HUD and a deterministic system-context JSON contract.
+Several stages ask for multiple details; simplifying this flow is a priority described below.
 
 ![Step 1 — Role & goal: who you are and what decision the detector should help with.](docs/readme-screenshots/07-discovery-step1-role-goal.png)
 *Step 1 — Role & goal. The prompt is reduced to plain language: role, industry, decision, KPI, and who acts on alerts.*
@@ -101,6 +102,70 @@ demonstration; it does not connect to live traffic systems or dispatch real aler
 |---|---|---|
 | Custom-detector discovery | Save/resume a planning draft; confirm an immutable specification revision; hand off to a project; simplified five-step prompt with auto-filled project name; modality-driven HUD preview with shared config; isometric scene; deterministic JSON contract | Equipment/data connections, ingestion, training/inference, and live or published HUD |
 | Challenge 02 (Safer Urban Mobility) | Three-step detect → verify → guard workflow; simulated live demo; scenario loader; Tailwind-styled HUD sharing detector-discovery tokens | Live traffic-system connections, real 5G edge ingestion, dispatch of real alerts |
+
+### Next development priorities
+
+The following is a **proposed backlog, not a description of released functionality**. Design the
+detector journey first for non-technical users, and prioritize IoT sensors and device APIs for live data.
+The specific device/API and the order for redesigning pages across the app still need confirmation.
+Preserve the current HUD's visual direction while making setup and operational data easier to understand.
+
+#### 1. Make custom detector setup easier
+
+- [ ] Replace the dense discovery journey with a guided **basic setup**: what to monitor, what to
+  detect, and where data comes from. Show one decision at a time, using visual choices and editable
+  examples for common use cases. Let users save a draft and choose “I don't know yet.”
+- [ ] Move protocols, sample rates, exclusions, alert destinations, and other technical details into
+  optional **Advanced settings**. Preserve existing draft data and validation; ask for missing details
+  only when they are needed for a particular connection or action.
+- [ ] Show an editable visual summary of **data → detector → HUD**, with a clear next step. Keep
+  project creation, model training, source connection, and publishing as distinct actions.
+- [ ] Test the journey with non-technical users and record completion, time, points of confusion, and
+  abandoned steps before deciding whether it is simpler.
+
+#### 2. Offer live and simulated HUD data
+
+| Proposed mode | User experience | Delivery requirement |
+|---|---|---|
+| **Live data** | Choose a supported source, test the connection, map fields to HUD widgets, and see actual readings and source timestamps. | Implement and validate a specific connector and runtime first; show connection health, last update, units and stale/offline/error states. |
+| **Simulated data** | Explore the same HUD without a source using clearly labelled example scenarios. | Provide repeatable, modality-appropriate fixtures with a persistent **Simulated** label; keep simulated records separate from real observations, alerts, exports and training data. |
+
+- [ ] Add an explicit mode choice and make it visible on the HUD and individual widgets. The default
+  and switching behavior are open product decisions; never silently replace a failed live feed with
+  simulated values. On disconnect, label the last reading as stale and offer reconnect.
+- [ ] Connect one real IoT sensor or device API as a pilot source end to end, using existing connector and permission patterns where
+  applicable. Confirm source ownership, access, field mapping, refresh cadence, time zone, and retention;
+  do not treat the protocol names in discovery as implemented integrations.
+- [ ] Add realistic demo scenarios for normal, warning, missing data, and recovery; distinguish a
+  simulated reading from an actual model inference. Do not send real notifications or trigger external
+  actions from demo mode.
+- [ ] Verify source isolation, timestamps, disconnect/reconnect, delayed and malformed events, mode
+  switching, and access control with automated tests, followed by a controlled real-source pilot.
+
+#### 3. Make important pages visual and easier to scan
+
+- [ ] Review the detector, dashboard, training and dataset pages with users; prioritize pages by
+  frequency of use and observed confusion. Replace repeated paragraphs with concise labels, contextual
+  help and one clear primary action per screen.
+- [ ] Use responsive bento-style cards for useful summaries such as project progress, data readiness,
+  training status and recent activity. Add meaningful diagrams, icons or small charts where they explain
+  a decision; retain tables where users need to compare, sort or inspect detailed records.
+- [ ] Include meaningful empty, loading, error and no-permission states. Verify keyboard navigation,
+  text alternatives, contrast and mobile layouts; graphics must not be the only way to understand status.
+
+#### 4. Improve the complete detector workflow
+
+- [ ] Make data readiness visible: imported examples, labels needing review, class balance and the next
+  action before training. Identify missing or unsupported inputs without implying model quality.
+- [ ] Present evaluation in plain language, including false positives and missed detections on a
+  representative reviewed dataset; link results to examples and retain model/data provenance.
+- [ ] Keep human review, explicit model approval and rollback in the loop. Validate real-world accuracy,
+  performance and resource use for a chosen pilot before making operational claims.
+
+The existing [cross-industry detector plan](docs/plans/2026-12-06-cross-industry-custom-detector-workflow.md)
+contains the technical dependencies, integration safeguards and pilot gates behind this backlog. Sequence
+the UX simplification and labelled demo first; develop a live integration after a source and pilot owner
+are selected. The priorities can change after the first user interviews.
 
 **What a first run looks like.** Install, complete first-run setup (first account is administrator), open
 home, connect an AI model if you want instant photo inspections, or open **Custom detectors** for the

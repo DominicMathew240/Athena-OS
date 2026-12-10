@@ -149,8 +149,8 @@
 
         <!-- Nav buttons -->
         <div class="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-a-line pt-3">
-          <button type="button" id="cv-back" class="a-btn a-btn--sm" disabled>← Back</button>
-          <button type="button" id="cv-next" class="a-btn a-btn--primary a-btn--sm">Next →</button>
+          <button type="button" id="cv-back" class="a-btn a-btn--sm" disabled><- Back</button>
+          <button type="button" id="cv-next" class="a-btn a-btn--primary a-btn--sm">Next -></button>
         </div>
       </form>
     </section>
@@ -166,7 +166,7 @@
       </div>
 
       <!-- Isometric junction SVG -->
-      <svg id="cv-scene" viewBox="0 0 800 560" class="mt-2 h-auto w-full max-w-full" role="img" aria-label="Isometric city junction that lights up as vehicles move through approaches, crossing, and junction lanes" data-testid="cv-isometric-scene"></svg>
+      <div id="cv-scene-host" class="mt-2 h-auto w-full max-w-full" data-scene-host="1" role="img" aria-label="Isometric city junction that lights up as vehicles move through approaches, crossing, and junction lanes" data-testid="cv-isometric-scene"></div>
 
       <!-- Scene key -->
       <div id="cv-scene-key" class="grid grid-cols-1 gap-2 p-1 sm:grid-cols-3" data-testid="cv-scene-key"></div>
@@ -271,7 +271,7 @@
     <section class="min-w-0 rounded-2xl border border-a-line bg-a-surface p-4 shadow-sm">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="font-display text-base font-bold text-a-text">Incident timeline</h2>
-        <span class="font-mono text-xs uppercase tracking-wider text-a-muted">Monitor → Detect → Coordinate</span>
+        <span class="font-mono text-xs uppercase tracking-wider text-a-muted">Monitor -> Detect -> Coordinate</span>
       </div>
       <div id="cv-timeline" class="mt-3 space-y-2" data-testid="cv-timeline"></div>
     </section>

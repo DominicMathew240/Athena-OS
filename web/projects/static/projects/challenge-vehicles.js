@@ -1,14 +1,32 @@
 /* Challenge 02: Safer Urban Mobility & Incident Detection
  *
- * 4-step workflow → isometric dithered junction scene → incident detection HUD.
- * All data is synthetic. Three simulation stages: Monitor → Detect → Coordinate.
+ * 4-step workflow -> isometric dithered junction scene -> incident detection HUD.
+ * All data is synthetic. Three simulation stages: Monitor -> Detect -> Coordinate.
  */
 (() => {
+
+  function ensureCvSceneSvg() {
+    let scene = document.getElementById('cv-scene');
+    if (scene) return scene;
+    const host = document.getElementById('cv-scene-host');
+    if (!host) return null;
+    scene = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    scene.setAttribute('id', 'cv-scene');
+    scene.setAttribute('viewBox', '0 0 800 560');
+    scene.setAttribute('class', 'mt-2 h-auto w-full max-w-full');
+    scene.setAttribute('role', 'img');
+    scene.setAttribute('aria-label', host.getAttribute('aria-label') || 'Isometric city junction');
+    scene.setAttribute('data-testid', 'cv-isometric-scene');
+    host.appendChild(scene);
+    return scene;
+  }
+  ensureCvSceneSvg();
+
   const form = document.querySelector('#cv-wizard');
   const msg = document.querySelector('#cv-message');
   const panels = [...document.querySelectorAll('[data-panel]')];
   const stepBtns = [...document.querySelectorAll('[data-step]')];
-  const sceneEl = document.getElementById('cv-scene');
+  const sceneEl = ensureCvSceneSvg();
   const sceneTagEl = document.getElementById('cv-scenetag');
   const sceneKeyEl = document.getElementById('cv-scene-key');
   const simEl = document.getElementById('cv-sim');
@@ -251,9 +269,9 @@
     /* HUD tag */
     const hudtag = document.getElementById('cv-hudtag');
     const tags = [
-      '● MONITOR · 31 km/h · all lanes clear',
-      '● INCIDENT · speed 9 km/h · 6 queued · obstructed access',
-      '● COORDINATE · diversion active · marshal dispatched · lane reopening',
+      '· MONITOR · 31 km/h · all lanes clear',
+      '· INCIDENT · speed 9 km/h · 6 queued · obstructed access',
+      '· COORDINATE · diversion active · marshal dispatched · lane reopening',
     ];
     hudtag.textContent = tags[stage];
 
@@ -274,7 +292,7 @@
       ['02 Junction', '6 queued vehicles', true],
       ['03 Crossing', 'Obstructed access lane', true],
     ] : [
-      ['01 Diversion', 'North → east access', false],
+      ['01 Diversion', 'North -> east access', false],
       ['02 Marshal', 'Dispatched on-site', false],
       ['03 Lane', 'Reopening once safe', false],
     ];
@@ -502,7 +520,7 @@
       camCtx.fillRect(w - 80, 8, 72, 18);
       camCtx.fillStyle = '#1a1f28';
       camCtx.font = 'bold 11px monospace';
-      camCtx.fillText('⚠ ALERT', w - 75, 21);
+      camCtx.fillText('! ALERT', w - 75, 21);
     }
 
     /* Timestamp below canvas */
@@ -729,7 +747,7 @@
     step = 4;
     show();
     generateHUD();
-    say('Loaded stalled-vehicle scenario. HUD is live — use Monitor → Detect → Coordinate to watch it respond.');
+    say('Loaded stalled-vehicle scenario. HUD is live — use Monitor -> Detect -> Coordinate to watch it respond.');
   }
 
   /* ---------- event wiring ---------- */
@@ -740,7 +758,7 @@
   document.querySelector('#cv-generate').onclick = () => {
     if (!form.reportValidity()) return;
     generateHUD();
-    say('Incident detection HUD generated. Use Monitor → Detect → Coordinate to simulate alert states.');
+    say('Incident detection HUD generated. Use Monitor -> Detect -> Coordinate to simulate alert states.');
   };
 
   /* Camera view switcher */

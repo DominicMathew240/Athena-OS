@@ -11,7 +11,7 @@
     <div>
       <div class="a-crumbs"><a href="{% url 'dashboard' %}">Custom detectors</a><span aria-hidden="true">/</span><span>Discovery</span></div>
       <p class="font-mono text-xs font-bold uppercase tracking-[0.12em] text-a-accent">Create custom detector · Planning draft</p>
-      <h1 class="mt-1 font-display text-2xl font-extrabold tracking-tight text-a-text sm:text-3xl">Detector discovery → HUD</h1>
+      <h1 class="mt-1 font-display text-2xl font-extrabold tracking-tight text-a-text sm:text-3xl">Detector discovery to HUD</h1>
     </div>
     <div class="flex flex-wrap items-center gap-2 text-xs">
       <span id="quick-model-label" class="rounded-full border border-a-line bg-a-surface px-3 py-1.5 font-mono text-a-muted">Claude Sonnet 5.5 · simulated, not called</span>
@@ -149,7 +149,23 @@
           <label class="block text-sm font-semibold text-a-text">Describe your data flow
             <textarea name="free_io" rows="2" maxlength="500" placeholder="e.g. Modbus from meters, BACnet from BMS, RTSP cameras; alerts to Telegram and CMMS" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent"></textarea>
           </label>
-          <div class="grid gap-3 sm:grid-cols-2">
+          <div class="rounded-2xl border border-a-line bg-a-panel/40 p-4">
+            <p class="text-sm font-semibold text-a-text">How do readings reach Athena?</p>
+            <p id="source-choice-banner" class="mt-1 text-xs text-a-muted">Planning only — choosing a source does not connect equipment or start a live feed.</p>
+            <div id="source-choices" class="mt-3 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Plain-language data source choices">
+              <button type="button" data-source-choice="unknown" tabindex="0" role="radio" aria-checked="true" class="rounded-xl border border-a-accent bg-a-accent-soft px-3 py-2.5 text-left text-sm font-semibold text-a-text ring-2 ring-a-accent">Not sure yet — I will ask my technician</button>
+              <button type="button" data-source-choice="mqtt_tls" role="radio" aria-checked="false" class="rounded-xl border border-a-line bg-a-bg px-3 py-2.5 text-left text-sm font-semibold text-a-text">Sensors send readings over the internet</button>
+              <button type="button" data-source-choice="https_json" role="radio" aria-checked="false" class="rounded-xl border border-a-line bg-a-bg px-3 py-2.5 text-left text-sm font-semibold text-a-text">Another system posts numbers as JSON</button>
+              <button type="button" data-source-choice="camera" role="radio" aria-checked="false" class="rounded-xl border border-a-line bg-a-bg px-3 py-2.5 text-left text-sm font-semibold text-a-text">Camera video or still images</button>
+              <button type="button" data-source-choice="building_meters" role="radio" aria-checked="false" class="rounded-xl border border-a-line bg-a-bg px-3 py-2.5 text-left text-sm font-semibold text-a-text">Building or factory meters already installed</button>
+              <button type="button" data-source-choice="other" role="radio" aria-checked="false" class="rounded-xl border border-a-line bg-a-bg px-3 py-2.5 text-left text-sm font-semibold text-a-text">Something else</button>
+            </div>
+            <p id="source-choice-help" class="mt-2 text-xs text-a-muted">You can keep going without technical names. We store “unknown” and leave equipment disconnected.</p>
+          </div>
+          <details id="tech-protocol-panel" class="rounded-2xl border border-a-line bg-a-bg p-3">
+            <summary class="cursor-pointer text-sm font-semibold text-a-text">Technical protocol names (optional)</summary>
+            <p class="mt-1 text-xs text-a-muted">For technicians. Same planning-only rule: selection does not connect equipment.</p>
+            <div class="mt-3 grid gap-3 sm:grid-cols-2">
             <label class="block text-sm font-semibold text-a-text">Primary protocol
               <select name="protocol" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
                 <option value="unknown">Not sure yet</option>
@@ -162,14 +178,15 @@
                 <option value="LoRaWAN">LoRaWAN (gateway required)</option>
                 <option value="BLE">Bluetooth Low Energy</option>
                 <option value="RTSP">RTSP video</option>
-                <option value="custom">Other</option>
+                <option value="custom">Other / HTTPS JSON</option>
               </select>
             </label>
             <label class="block text-sm font-semibold text-a-text">If other, name the protocol
               <input name="protocol_custom" maxlength="100" placeholder="Protocol name only" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
             </label>
           </div>
-          <p id="protocol-hint" class="text-xs text-a-muted" aria-live="polite">Protocol requirements depend on the selected data source. Unknown is acceptable.</p>
+          <p id="protocol-hint" class="mt-2 text-xs text-a-muted" aria-live="polite">Protocol requirements depend on the selected data source. Unknown is acceptable. Planning only — not a live connection.</p>
+          </details>
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="block text-sm font-semibold text-a-text">Action when an alert fires
               <input name="output" maxlength="250" placeholder="e.g. human-reviewed maintenance queue" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
@@ -230,10 +247,10 @@
         </fieldset>
 
         <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-a-line pt-3">
-          <button type="button" id="back" class="rounded-full border border-a-line bg-a-surface px-4 py-1.5 text-sm font-semibold text-a-text disabled:opacity-40">← Back</button>
+          <button type="button" id="back" class="rounded-full border border-a-line bg-a-surface px-4 py-1.5 text-sm font-semibold text-a-text disabled:opacity-40">Back</button>
           <div class="flex items-center gap-2">
             <button type="button" id="save" class="rounded-full border border-a-line bg-a-surface px-4 py-1.5 text-sm font-semibold text-a-text hover:bg-a-s2">Save draft</button>
-            <button type="button" id="next" class="rounded-full bg-a-accent px-4 py-1.5 text-sm font-bold text-a-on-accent hover:opacity-95">Next →</button>
+            <button type="button" id="next" class="rounded-full bg-a-accent px-4 py-1.5 text-sm font-bold text-a-on-accent hover:opacity-95">Next</button>
           </div>
         </div>
       </form>
@@ -242,13 +259,13 @@
     <section class="quick-hud min-w-0 rounded-2xl border border-a-line bg-a-surface p-3 shadow-sm" aria-labelledby="scenetag">
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
         <div class="flex flex-wrap items-center gap-2">
-          <span id="scenetag" class="font-mono text-xs uppercase tracking-wider text-a-muted">Scene · 0/3 zones · 0 modalities</span>
+          <span id="scenetag" class="font-mono text-xs uppercase tracking-wider text-a-muted">Simulated scene · 0/3 zones · 0 modalities · not connected</span>
           <span class="inline-flex items-center gap-1.5 rounded-full border border-a-warn-line bg-a-warn-soft px-2.5 py-0.5 font-mono text-[0.68rem] font-bold uppercase tracking-wider text-a-warn"><i class="size-1.5 rounded-full bg-a-warn" aria-hidden="true"></i>Simulated · not connected</span>
         </div>
-        <div id="sim" class="flex gap-1 text-xs" role="group" aria-label="Plant room simulation state"></div>
+        <div id="sim" class="flex gap-1 text-xs" role="group" aria-label="Simulated plant-room example states"></div>
       </div>
-      <svg id="scene" viewBox="0 0 800 560" class="mt-2 w-full" role="img" aria-label="Isometric plant room that lights up as you describe your detector"></svg>
-      <div id="readings" class="grid grid-cols-2 gap-2 p-1 md:grid-cols-3"></div>
+      <div id="scene-host" class="mt-2 w-full" data-scene-host="1" role="img" aria-label="Simulated isometric plant-room illustration. Example only; not live equipment."></div>
+      <div id="readings" class="grid grid-cols-2 gap-2 p-1 md:grid-cols-3" aria-label="Simulated example readings"></div>
       <div class="mt-2 rounded-xl border border-a-line bg-a-bg p-3" aria-live="polite">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 id="quick-hud-title" class="font-display text-sm font-bold text-a-text">Your Claude-style HUD preview</h2>
@@ -267,7 +284,7 @@
     <section class="min-w-0 rounded-2xl border border-a-line bg-a-surface p-4 shadow-sm">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="font-display text-base font-bold text-a-text">Protocol wiring preview</h2>
-        <span class="font-mono text-xs uppercase tracking-wider text-a-muted">Input → Processing → Output · click a node</span>
+        <span class="font-mono text-xs uppercase tracking-wider text-a-muted">Input / Processing / Output · click a node</span>
       </div>
       <div id="wiring" class="mt-3"></div>
       <div class="mt-3 grid gap-2 text-xs text-a-muted sm:grid-cols-3" aria-label="Planning data flow summary">
@@ -287,7 +304,7 @@
     </section>
   </div>
 
-  <p class="mt-3 text-xs text-a-muted">Planning only. Nothing connects to equipment, trains a model, or sends actions. Readings are simulated; a person reviews every alert.</p>
+  <p class="mt-3 text-xs text-a-muted">Planning only. Selecting MQTT, an API, or a screen suggestion does not connect equipment. Scene values are simulated examples, not measurements, predictions, or operational outcomes. Nothing trains a model or sends actions from this page.</p>
 </div>
 {% endblock %}
 {% block scripts %}

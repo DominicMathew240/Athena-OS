@@ -8,6 +8,8 @@ from django.template.response import TemplateResponse
 from django.views.decorators.http import require_http_methods
 
 from .permissions import LABEL, VIEW, access
+from . import mqtt_tls_connector
+from . import simulation as discovery_simulation
 from .detector_discovery import PACKS, validate_discovery_payload
 from .forms import ProjectCreateForm, default_recipe_for
 from .models import DetectorSpecificationDraft, DetectorSpecificationRevision, Project
@@ -139,3 +141,45 @@ def detector_discovery_catalog(request):
     return JsonResponse({"schema_version": "1.0", "packs": PACKS,
                          "capability_statuses": ["available", "needs_configuration", "planned", "unsupported", "unknown"],
                          "notice": "Suggestions are planning aids; they do not establish device, connector, or action support."})
+
+@access()
+@require_http_methods(["GET"])
+def detector_discovery_simulation(request):
+    """Return a bounded simulated scenario for the discovery demo surface.
+
+    Always provenance=simulated. Does not connect equipment or write readings.
+    """
+    scenario_id = (request.GET.get("scenario") or "plant_room_pump").strip()
+    state = (request.GET.get("state") or "normal").strip()
+    seed = (request.GET.get("seed") or "demo").strip()[:64] or "demo"
+    if request.GET.get("list") in {"1", "true", "yes"}:
+        return JsonResponse({
+            "provenance": "simulated",
+            "scenario_version": discovery_simulation.SIMULATION_SCENARIO_VERSION,
+            "scenarios": discovery_simulation.list_scenarios(),
+        })
+    payload = discovery_simulation.build_simulation_payload(scenario_id, state=state, seed=seed)
+    if payload is None:
+        return JsonResponse({
+            "error": "unknown_scenario_or_state",
+            "provenance": "simulated",
+            "scenarios": discovery_simulation.list_scenarios(),
+        }, status=404)
+    return JsonResponse(payload)
+
+
+@access(POST=LABEL)
+@require_http_methods(["GET", "POST"])
+def mqtt_tls_connector_stub(request):
+    """MQTT over TLS planning stub: describe or refuse connect; never stores secrets."""
+    if request.method == "GET":
+        return JsonResponse(mqtt_tls_connector.describe())
+    try:
+        body = _body(request)
+    except ValueError as exc:
+        return _error(str(exc))
+    # Never pass secrets into storage paths — attempt_connect only inspects keys.
+    result = mqtt_tls_connector.attempt_connect(body if isinstance(body, dict) else {})
+    status = 400 if result.get("error") == "credentials_not_accepted" else 501
+    return JsonResponse(result, status=status)
+

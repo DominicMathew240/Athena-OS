@@ -1,11 +1,30 @@
 (() => {
   const api = '/api/detector-discovery/drafts';
+  const simApi = '/api/detector-discovery/simulation';
+
+  function ensureSceneSvg() {
+    let scene = document.getElementById('scene');
+    if (scene) return scene;
+    const host = document.getElementById('scene-host');
+    if (!host) return null;
+    scene = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    scene.setAttribute('id', 'scene');
+    scene.setAttribute('viewBox', '0 0 800 560');
+    scene.setAttribute('class', 'mt-2 w-full');
+    scene.setAttribute('role', 'img');
+    scene.setAttribute('aria-label', 'Isometric plant room that lights up as you describe your detector');
+    host.appendChild(scene);
+    return scene;
+  }
+  ensureSceneSvg();
+
+  const SIM_STATES = ['normal', 'unusual', 'missing'];
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
   const form = document.querySelector('#wizard');
   const msg = document.querySelector('#message');
   const panels = [...document.querySelectorAll('[data-panel]')];
   const stepBtns = [...document.querySelectorAll('[data-step]')];
-  const sceneEl = document.getElementById('scene');
+  const sceneEl = ensureSceneSvg();
   const sceneTagEl = document.getElementById('scenetag');
   const simEl = document.getElementById('sim');
   const readingsEl = document.getElementById('readings');
@@ -53,23 +72,75 @@
     ['roof', 'Rooftop towers'],
   ];
   const PROTO = {
-    'BACnet/IP': { d: 'in', port: '47808/udp', src: 'Building Management System (chiller / lift status)', rate: '0.2 Hz', desc: 'Reads chiller temps, pump status, lift fault codes from the BMS.', cfg: 'adapter: bacnet_ip\ndevice_range: 1000-1999\nobjects: [AI, BI, MSV]\npoll_s: 5' },
-    'Modbus TCP': { d: 'in', port: '502/tcp', src: 'Power meters, VFDs, flow/pressure transmitters', rate: '1 Hz', desc: 'Registers from sub-meters and drives (kW, A, Hz, bar, L/s).', cfg: 'adapter: modbus_tcp\nunit_id: 1..8\nregisters: [40001..40040]\npoll_ms: 1000' },
-    'OPC UA': { d: 'in', port: '4840/tcp', src: 'PLCs and vibration gateways', rate: '1 Hz', desc: 'Secure structured telemetry for switchgear and PdM gateways.', cfg: 'adapter: opcua\nsecurity: SignAndEncrypt\nsubscribe: ns=2;s=Plant.*' },
-    'MQTT': { d: 'in', port: '1883/tcp (8883 TLS)', src: 'Retrofit vibration pucks & clamp sensors', rate: '1–10 Hz', desc: 'Pub/sub telemetry from ESP32 / Raspberry Pi edge nodes.', cfg: 'adapter: mqtt\ntopic: plant/+/vibration\ntls: true\nqos: 1' },
-    'LoRaWAN': { d: 'in', port: '1700/udp → MQTT', src: 'Basement pump rooms, rooftop towers', rate: '0.02 Hz', desc: 'Long-range low-power nodes where Wi-Fi fails.', cfg: 'adapter: lorawan\nnetwork_server: chirpstack\nuplink_topic: application/+/device/+/event/up' },
-    'RTSP / ONVIF': { d: 'in', port: '554/tcp · 3702/udp', src: 'Thermal / RGB plant-room cameras', rate: '15 fps', desc: 'IP camera streams for panels, drives and pump bays.', cfg: 'adapter: rtsp\nurl: rtsp://cam-plant-01/stream1\ndecode_fps: 15\nthermal_radiometric: true' },
-    'BLE': { d: 'in', port: '—', src: 'Handheld inspection beacons', rate: 'on demand', desc: 'Short-range pairing for rapid handheld checks.', cfg: 'adapter: ble\nscan_s: 10' },
-    'WebSockets (WSS)': { d: 'out', port: '443/tcp', tgt: 'Athena-OS Live HUD', desc: 'Pushes sub-second boxes, waveforms and severity changes.', cfg: 'sink: websocket\nchannel: hud/{detector_id}\nmax_hz: 10' },
-    'SSE': { d: 'out', port: '443/tcp', tgt: 'Athena-OS Live HUD (fallback)', desc: 'One-way server push, no polling.', cfg: 'sink: sse\npath: /api/hud/stream' },
-    'REST webhook': { d: 'out', port: '443/tcp', tgt: 'CMMS work-order creation', desc: 'Creates a preventive work order when deterioration crosses threshold.', cfg: 'sink: webhook\nurl: https://cmms.example/api/work-orders\nauth: bearer\npayload: work_order_v1' },
-    'Telegram / Slack / SMTP': { d: 'out', port: '443 · 587/tcp', tgt: 'Technician mobile dispatch', desc: 'Escalates with annotated snapshot to on-duty technicians.', cfg: 'sink: chat\nchannel: oncall-om\nattach: annotated_frame' },
-    'InfluxDB / Timescale': { d: 'out', port: '8086 · 5432/tcp', tgt: '30-day degradation trends', desc: 'Time-series logging for drift curves.', cfg: 'sink: tsdb\nretention: 90d\nmeasurement: asset_health' },
-    'S3 / MinIO': { d: 'out', port: '9000/tcp', tgt: 'Annotated frames & PDF reports', desc: 'Archive inspection frames and compliance reports.', cfg: 'sink: object_store\nbucket: athena-evidence' },
+    'BACnet/IP': { d: 'in', port: '47808/udp', src: 'Building Management System (example)', rate: '0.2 Hz (example)', desc: 'Planning example: BMS tags for chiller, pump and lift status. Not attached to a building network here.', cfg: '# example only — not applied\nadapter: bacnet_ip\ndevice_range: 1000-1999\nobjects: [AI, BI, MSV]\npoll_s: 5' },
+    'Modbus TCP': { d: 'in', port: '502/tcp', src: 'Power meters / VFDs (example)', rate: '1 Hz (example)', desc: 'Planning example: register poll on an OT network. Not polled from this screen.', cfg: '# example only — not applied\nadapter: modbus_tcp\nunit_id: 1..8\nregisters: [40001..40040]\npoll_ms: 1000' },
+    'OPC UA': { d: 'in', port: '4840/tcp', src: 'PLCs and vibration gateways (example)', rate: '1 Hz (example)', desc: 'Planning example: structured subscribe transport. Selecting it does not open a session.', cfg: '# example only — not applied\nadapter: opcua\nsecurity: SignAndEncrypt\nsubscribe: ns=2;s=Plant.*' },
+    'MQTT': { d: 'in', port: '1883/tcp (8883 TLS)', src: 'Retrofit sensors (example)', rate: '1–10 Hz (example)', desc: 'Planning example: MQTT over TLS. No broker session starts from this choice.', cfg: '# example only — not applied\nadapter: mqtt\ntopic: plant/+/vibration\ntls: true\nqos: 1' },
+    'LoRaWAN': { d: 'in', port: '1700/udp -> MQTT', src: 'Remote plant rooms (example)', rate: '0.02 Hz (example)', desc: 'Planning example: low-power long-range nodes. Not provisioned from this screen.', cfg: '# example only — not applied\nadapter: lorawan\nnetwork_server: chirpstack\nuplink_topic: application/+/device/+/event/up' },
+    'RTSP / ONVIF': { d: 'in', port: '554/tcp · 3702/udp', src: 'Thermal / RGB cameras (example)', rate: '15 fps (example)', desc: 'Planning example: camera stream candidate. No live preview starts here.', cfg: '# example only — not applied\nadapter: rtsp\nurl: rtsp://cam-example/stream1\ndecode_fps: 15\nthermal_radiometric: false' },
+    'BLE': { d: 'in', port: '—', src: 'Handheld inspection beacons (example)', rate: 'on demand (example)', desc: 'Planning example: short-range pairing. Not scanning from this screen.', cfg: '# example only — not applied\nadapter: ble\nscan_s: 10' },
+    'WebSockets (WSS)': { d: 'out', port: '443/tcp', tgt: 'Operator HUD (planned)', desc: 'Planned example sink for HUD updates. Nothing is pushed while you plan.', cfg: '# example only — not applied\nsink: websocket\nchannel: hud/{detector_id}\nmax_hz: 10' },
+    'SSE': { d: 'out', port: '443/tcp', tgt: 'Operator HUD fallback (planned)', desc: 'Planned one-way push example. Not streaming from this screen.', cfg: '# example only — not applied\nsink: sse\npath: /api/hud/stream' },
+    'REST webhook': { d: 'out', port: '443/tcp', tgt: 'CMMS work-order (planned)', desc: 'Planned hand-off example. Does not create work orders or control equipment.', cfg: '# example only — not applied\nsink: webhook\nurl: https://cmms.example/api/work-orders\nauth: bearer\npayload: work_order_v1' },
+    'Telegram / Slack / SMTP': { d: 'out', port: '443 · 587/tcp', tgt: 'Technician notice (planned)', desc: 'Planned human notice example. No message is sent from this screen.', cfg: '# example only — not applied\nsink: chat\nchannel: oncall-om\nattach: annotated_frame' },
+    'InfluxDB / Timescale': { d: 'out', port: '8086 · 5432/tcp', tgt: 'Trend store (planned)', desc: 'Planned time-series logging example. No points are written here.', cfg: '# example only — not applied\nsink: tsdb\nretention: 90d\nmeasurement: asset_health' },
+    'S3 / MinIO': { d: 'out', port: '9000/tcp', tgt: 'Evidence archive (planned)', desc: 'Planned object store example. No frames or reports are archived here.', cfg: '# example only — not applied\nsink: object_store\nbucket: athena-evidence' },
   };
   const INS = Object.keys(PROTO).filter((k) => PROTO[k].d === 'in');
   const OUTS = Object.keys(PROTO).filter((k) => PROTO[k].d === 'out');
   const SUGGEST = { bms: 'BACnet/IP', ct: 'Modbus TCP', vfd: 'Modbus TCP', fp: 'Modbus TCP', vib: 'MQTT', thermal: 'RTSP / ONVIF', rgb: 'RTSP / ONVIF' };
+  /* D02: plain-language source choices (Aina). Selection plans a draft only — does not connect equipment. */
+  const SOURCE_PLAIN = [
+    {
+      id: 'unknown',
+      label: 'Not sure yet — I will ask my technician',
+      help: 'You can keep going without technical names. We store “unknown” and leave equipment disconnected.',
+      protocol: 'unknown',
+      protocol_custom: '',
+      inp: null,
+    },
+    {
+      id: 'mqtt_tls',
+      label: 'Sensors send readings over the internet',
+      help: 'Typical for retrofit vibration or power nodes (MQTT over TLS). Planning only — no broker session starts here.',
+      protocol: 'MQTT/MQTTS',
+      protocol_custom: '',
+      inp: 'MQTT',
+    },
+    {
+      id: 'https_json',
+      label: 'Another system posts numbers as JSON',
+      help: 'HTTPS JSON from a gateway or app. Planning only — Athena does not open a live endpoint from this choice.',
+      protocol: 'custom',
+      protocol_custom: 'HTTPS JSON',
+      inp: null,
+    },
+    {
+      id: 'camera',
+      label: 'Camera video or still images',
+      help: 'Thermal or RGB cameras (RTSP / files). Planning only — no live preview starts here.',
+      protocol: 'RTSP',
+      protocol_custom: '',
+      inp: 'RTSP / ONVIF',
+    },
+    {
+      id: 'building_meters',
+      label: 'Building or factory meters already installed',
+      help: 'Existing BMS, power meters, or drives (often BACnet or Modbus). Planning only — nothing is polled from this screen.',
+      protocol: 'Modbus TCP',
+      protocol_custom: '',
+      inp: 'Modbus TCP',
+    },
+    {
+      id: 'other',
+      label: 'Something else',
+      help: 'Describe it in your own words below. We keep it as a custom plan note — still not connected.',
+      protocol: 'custom',
+      protocol_custom: '',
+      inp: null,
+    },
+  ];
+  const SOURCE_PLAIN_BY_ID = Object.fromEntries(SOURCE_PLAIN.map((s) => [s.id, s]));
   const TITLES = ['1 · Role & goal', '2 · Asset & failure', '3 · Environment & sensors', '4 · Data in / out', '5 · Generate HUD'];
   /* Keyword detection rules grouped by target set.
      Each entry maps a regex source string to the key added into S[set] when matched. */
@@ -170,6 +241,10 @@
     sim: 0,
     focusZone: null,
     sel: null,
+    sourceChoice: 'unknown',
+    simPayload: null,
+    simFetchError: null,
+    simSeed: 'demo',
   };
 
   let step = 0;
@@ -280,6 +355,80 @@
     return z;
   }
 
+  function simStateName() {
+    return SIM_STATES[S.sim] || 'normal';
+  }
+
+  function applySourceChoice(id, { render = true } = {}) {
+    const choice = SOURCE_PLAIN_BY_ID[id] || SOURCE_PLAIN_BY_ID.unknown;
+    S.sourceChoice = choice.id;
+    const protocolEl = form.elements.protocol;
+    const customEl = form.elements.protocol_custom;
+    if (protocolEl) protocolEl.value = choice.protocol;
+    if (customEl) {
+      if (choice.id === 'other' && customEl.value.trim()) {
+        /* keep free-text custom name the user already typed */
+      } else {
+        customEl.value = choice.protocol_custom || '';
+      }
+    }
+    if (choice.id === 'unknown') {
+      S.inp = new Set();
+    } else if (choice.inp) {
+      S.inp = new Set([choice.inp]);
+    } else if (choice.id === 'https_json') {
+      S.inp = new Set();
+    }
+    document.querySelectorAll('[data-source-choice]').forEach((btn) => {
+      const on = btn.getAttribute('data-source-choice') === choice.id;
+      btn.setAttribute('aria-checked', on ? 'true' : 'false');
+      btn.classList.toggle('ring-2', on);
+      btn.classList.toggle('ring-a-accent', on);
+      btn.classList.toggle('border-a-accent', on);
+      btn.classList.toggle('bg-a-accent-soft', on);
+    });
+    const help = document.getElementById('source-choice-help');
+    if (help) help.textContent = choice.help;
+    const tech = document.getElementById('tech-protocol-panel');
+    if (tech) tech.open = choice.id === 'other' || choice.id === 'building_meters';
+    const banner = document.getElementById('source-choice-banner');
+    if (banner) {
+      banner.textContent = 'Planning only — choosing a source does not connect equipment or start a live feed.';
+    }
+    if (render) renderPreview();
+  }
+
+  async function refreshSimulation() {
+    const state = simStateName();
+    const url = `${simApi}?scenario=plant_room_pump&state=${encodeURIComponent(state)}&seed=${encodeURIComponent(S.simSeed || 'demo')}`;
+    try {
+      const res = await fetch(url, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) {
+        S.simFetchError = `simulation ${res.status}`;
+        S.simPayload = null;
+        updateScene();
+        return;
+      }
+      const data = await res.json();
+      if (!data || data.provenance !== 'simulated') {
+        S.simFetchError = 'unexpected simulation payload';
+        S.simPayload = null;
+        updateScene();
+        return;
+      }
+      S.simPayload = data;
+      S.simFetchError = null;
+      updateScene();
+    } catch (err) {
+      S.simFetchError = 'simulation unavailable';
+      S.simPayload = null;
+      updateScene();
+    }
+  }
+
   function updateScene() {
     const z = zonesActive();
     const any = z.size > 0;
@@ -317,27 +466,74 @@
       e.setAttribute('fill', drift && S.assets.has('chiller') ? 'var(--c-warn)' : 'var(--c-accent)');
     });
     const c2Text = document.getElementById('c2').querySelector('text');
-    c2Text.textContent = drift ? '02 EARLY FAULT' : '02 CHILLER UNIT';
+    c2Text.textContent = drift ? '02 EXAMPLE · UNUSUAL' : '02 CHILLER UNIT';
     c2Text.setAttribute('fill', drift ? 'var(--c-warn)' : 'var(--c-accent)');
     document.getElementById('hudtag').textContent = !any
-      ? '● DESCRIBE YOUR ASSETS TO LIGHT UP THE SCENE'
-      : ['● ALL SENSORS NOMINAL', '● EARLY DETERIORATION · CHILLER PUMP 02 · 5–7 DAY WINDOW', '● WORK ORDER CLOSED · BASELINE RESTORED'][S.sim];
-    sceneTagEl.textContent = `Scene · ${z.size || 0}/3 zones · ${S.sensors.size} modalities`;
-    simEl.innerHTML = ['Healthy', 'Drift', 'Resolved'].map((t, k) => `<button type="button" data-sim="${k}" aria-pressed="${k === S.sim}" class="rounded-full border px-3 py-1 ${k === S.sim ? 'border-a-accent bg-a-accent-soft font-bold text-a-accent' : 'border-a-line text-a-muted'}">${esc(t)}</button>`).join('');
+      ? '· EXAMPLE SCENE · PICK ASSETS TO ILLUSTRATE ZONES'
+      : [
+        '· EXAMPLE · NORMAL PATTERN (NOT A LIVE READING)',
+        '· EXAMPLE · UNUSUAL PATTERN ILLUSTRATION (NOT A PREDICTION)',
+        '· EXAMPLE · MISSING-DATA STORYBOARD (NOT AN OPERATIONAL OUTCOME)',
+      ][S.sim];
+    sceneTagEl.textContent = `Simulated scene · ${z.size || 0}/3 zones · ${S.sensors.size} modalities · not connected`;
+    simEl.innerHTML = ['Normal', 'Unusual', 'Missing data'].map((t, k) => `<button type="button" data-sim="${k}" aria-pressed="${k === S.sim}" class="rounded-full border px-3 py-1 ${k === S.sim ? 'border-a-accent bg-a-accent-soft font-bold text-a-accent' : 'border-a-line text-a-muted'}">${esc(t)}</button>`).join('');
 
-    const j = () => Math.random() - 0.5;
-    const v = [1.9, 2.9, 1.8][S.sim];
-    const tmp = [42, 47, 42][S.sim];
-    const kw = [18.4, 21.0, 18.3][S.sim];
+    /* Deterministic demo values — never Math.random, never implied live measurements. */
+    const missing = S.sim === 2;
+    const v = [1.9, 2.9, null][S.sim];
+    const tmp = [42, 47, null][S.sim];
+    const kw = [18.4, 21.0, null][S.sim];
     const cards = [];
-    if (S.assets.has('chiller') || S.assets.has('pump')) cards.push(['Vibration', `${(v + j() * 0.1).toFixed(1)} mm/s`, drift, 2]);
-    if (S.assets.has('chiller')) cards.push(['Chiller temp', `${(tmp + j() * 0.4).toFixed(0)} °C`, drift, 2]);
-    if (S.assets.has('switch') || has('ct')) cards.push(['Phase imbalance', `${(drift && S.assets.has('switch') ? 4.2 : 1.1).toFixed(1)} %`, drift && S.assets.has('switch'), 1]);
-    if (S.assets.has('lift')) cards.push(['Lift door cycle', '2.4 s', false, 1]);
-    if (has('fp') && S.assets.has('pump')) cards.push(['Flow / pressure', `${(41 + j()).toFixed(0)} L/s · 4.2 bar`, false, 3]);
-    if (S.assets.has('chiller')) cards.push(['Power', `${(kw + j() * 0.2).toFixed(1)} kW`, drift, 2]);
-    readingsEl.innerHTML = cards.map((c) => `<button type="button" data-focus-zone="${c[3]}" aria-pressed="${S.focusZone === c[3]}" class="rounded-lg border p-2 text-left transition ${c[2] ? 'border-a-warn-line bg-a-warn-soft' : 'border-a-line bg-a-bg'} ${S.focusZone === c[3] ? 'ring-2 ring-a-accent' : ''}"><small class="block font-mono text-xs uppercase tracking-wider text-a-muted">${esc(c[0])}</small><b class="font-mono text-sm tabular-nums ${c[2] ? 'text-a-warn' : 'text-a-ok'}">${esc(c[1])}</b></button>`).join('')
-      || '<p class="col-span-full p-2 text-xs text-a-muted">Simulated readings appear once you pick assets or load an example.</p>';
+    const pushCard = (label, value, warn, zone) => { cards.push([label, value, warn, zone]); };
+    if (S.assets.has('chiller') || S.assets.has('pump')) {
+      let vibLabel = 'Vibration (example)';
+      let vibValue = missing ? 'No sample · missing' : `${v.toFixed(1)} mm/s`;
+      let vibWarn = drift;
+      const payload = S.simPayload;
+      if (payload && payload.provenance === 'simulated' && Array.isArray(payload.points)) {
+        vibLabel = 'Vibration (server example)';
+        const pts = payload.points;
+        const last = [...pts].reverse().find((p) => p && p.value != null);
+        const unit = payload.unit || 'mm/s';
+        if (payload.state === 'missing' || last == null) {
+          vibValue = 'No sample · missing';
+          vibWarn = false;
+        } else {
+          const n = Number(last.value);
+          vibValue = Number.isFinite(n) ? `${n.toFixed(2)} ${unit}` : `${last.value} ${unit}`;
+          vibWarn = payload.state === 'unusual';
+        }
+      } else if (S.simFetchError) {
+        vibLabel = 'Vibration (local example)';
+      }
+      pushCard(vibLabel, vibValue, vibWarn, 2);
+    }
+    if (S.assets.has('chiller')) {
+      pushCard('Chiller temp (example)', missing ? 'No sample · missing' : `${tmp.toFixed(0)} °C`, drift, 2);
+    }
+    if (S.assets.has('switch') || has('ct')) {
+      pushCard('Phase imbalance (example)', missing ? 'No sample · missing' : `${(drift && S.assets.has('switch') ? 4.2 : 1.1).toFixed(1)} %`, drift && S.assets.has('switch') && !missing, 1);
+    }
+    if (S.assets.has('lift')) {
+      pushCard('Lift door cycle (example)', missing ? 'No sample · missing' : '2.4 s', false, 1);
+    }
+    if (has('fp') && S.assets.has('pump')) {
+      pushCard('Flow / pressure (example)', missing ? 'No sample · missing' : '41 L/s · 4.2 bar', false, 3);
+    }
+    if (S.assets.has('chiller')) {
+      pushCard('Power (example)', missing ? 'No sample · missing' : `${kw.toFixed(1)} kW`, drift, 2);
+    }
+    let provText = 'Simulation · no data source connected · example values only';
+    if (S.simPayload && S.simPayload.provenance === 'simulated') {
+      const sl = S.simPayload.state_label || simStateName();
+      const sc = S.simPayload.scenario_label || S.simPayload.scenario || 'example';
+      provText = `Simulation · ${sc} · ${sl} · server seed · not connected · example values only`;
+    } else if (S.simFetchError) {
+      provText = 'Simulation · local example · API unavailable · not connected · example values only';
+    }
+    const provenance = `<p class="col-span-full rounded-lg border border-a-warn-line bg-a-warn-soft px-2 py-1.5 font-mono text-[0.68rem] font-bold uppercase tracking-wider text-a-warn">${esc(provText)}</p>`;
+    readingsEl.innerHTML = (cards.length ? provenance : '') + cards.map((c) => `<button type="button" data-focus-zone="${c[3]}" aria-pressed="${S.focusZone === c[3]}" class="rounded-lg border p-2 text-left transition ${c[2] ? 'border-a-warn-line bg-a-warn-soft' : 'border-a-line bg-a-bg'} ${S.focusZone === c[3] ? 'ring-2 ring-a-accent' : ''}"><small class="block font-mono text-xs uppercase tracking-wider text-a-muted">${esc(c[0])}</small><b class="font-mono text-sm tabular-nums ${c[2] ? 'text-a-warn' : (missing ? 'text-a-muted' : 'text-a-ok')}">${esc(c[1])}</b><span class="mt-1 block font-mono text-[0.65rem] uppercase tracking-wider text-a-muted">Simulated</span></button>`).join('')
+      || '<p class="col-span-full p-2 text-xs text-a-muted">Simulated example readings appear once you pick assets or load an example. They are not live measurements.</p>';
   }
 
   /* ---------- chip selectors & review ---------- */
@@ -358,8 +554,7 @@
     if (!f.role.value.trim()) m.push('role');
     if (!f.decision_goal.value.trim()) m.push('decision goal');
     if (!S.assets.size && !f.free_assets.value.trim()) m.push('asset');
-    if (!S.sensors.size && f.data_modality.value === 'unknown') m.push('sensors');
-    if (!S.inp.size && f.protocol.value === 'unknown') m.push('data in');
+    /* D02: "Not sure yet" / unknown protocol is a valid planning choice — no technical fields required */
     if (!S.out.size && !f.output.value.trim()) m.push('data out');
     return m;
   }
@@ -375,7 +570,7 @@
       </ul>
       ${miss.length
         ? `<p class="rounded-xl border border-a-warn-line bg-a-warn-soft p-3 text-sm text-a-warn">Optional context not yet filled: ${esc(miss.join(', '))}.</p>`
-        : '<p class="rounded-xl border border-a-line bg-a-accent-soft p-3 text-sm text-a-accent">Context is complete. Use the Healthy / Drift / Resolved switch above the scene to watch the HUD respond.</p>'}`;
+        : '<p class="rounded-xl border border-a-line bg-a-accent-soft p-3 text-sm text-a-accent">Planning context looks complete. Use Normal / Unusual / Missing data above the simulated scene to explore example HUD states — not live equipment.</p>'}`;
   }
 
   /* ---------- wiring preview & detail ---------- */
@@ -387,12 +582,12 @@
   function renderWiring() {
     const ins = [...S.inp];
     const outs = [...S.out];
-    const arrow = '<div class="flex items-center justify-center text-a-accent" aria-hidden="true"><svg width="36" height="24" viewBox="0 0 36 24"><path d="M2 12h28m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>';
+    const arrow = '<div class="flex items-center justify-center px-1 font-mono text-lg text-a-accent" aria-hidden="true">-</div>';
     const fusion = [...S.sensors].map((k) => SNAME[k]).slice(0, 4).join(' + ') || 'No sensors yet';
     wiringEl.innerHTML = `<div class="grid items-center gap-2 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
       <div class="space-y-2"><p class="font-mono text-xs uppercase tracking-wider text-a-muted">Data in</p>${ins.map((k) => nodeHTML(k, k, PROTO[k].port)).join('') || '<p class="text-xs text-a-muted">Choose inputs in step 4.</p>'}</div>
       ${arrow}
-      <div class="space-y-2"><p class="font-mono text-xs uppercase tracking-wider text-a-muted">Processing</p>${nodeHTML('edge', 'Edge gateway', 'buffer · timestamp · unit-normalise')}${nodeHTML('fusion', 'Athena detector', `fusion: ${fusion}`)}${nodeHTML('rules', 'Alert rules', `${S.modes.size} failure modes · sustained drift`)}</div>
+      <div class="space-y-2"><p class="font-mono text-xs uppercase tracking-wider text-a-muted">Processing</p>${nodeHTML('edge', 'Edge gateway (planned)', 'example buffering · not running')}${nodeHTML('fusion', 'Detector (planned)', `example inputs: ${fusion}`)}${nodeHTML('rules', 'Alert rules (planned)', `${S.modes.size} modes · example only`)}</div>
       ${arrow}
       <div class="space-y-2"><p class="font-mono text-xs uppercase tracking-wider text-a-muted">Data out</p>${outs.map((k) => nodeHTML(k, k, PROTO[k].port)).join('') || '<p class="text-xs text-a-muted">Choose outputs in step 4.</p>'}</div>
     </div>`;
@@ -414,17 +609,17 @@
       body = `<b>${p.d === 'in' ? 'Source' : 'Target'}:</b> ${esc(p.src || p.tgt)}<br><b>Port:</b> <span class="font-mono">${esc(p.port)}</span>${p.rate ? ` · <b>Rate:</b> ${esc(p.rate)}` : ''}<br>${esc(p.desc)}`;
       cfg = p.cfg;
     } else if (id === 'edge') {
-      t = 'Edge gateway';
-      body = 'Runs next to the equipment: buffers during 5G dropouts, stamps time, normalises units, and flags flatline sensors as sensor-health faults (not machine faults).';
-      cfg = 'buffer: 10min\nflatline_detect: true\nunits: SI';
+      t = 'Edge gateway (planned example)';
+      body = 'Illustrative site gateway capabilities only. This planning screen does not buffer, timestamp, normalise, or judge sensor health.';
+      cfg = '# example only — not applied\nbuffer: planned\nflatline_detect: planned\nunits: planned';
     } else if (id === 'fusion') {
-      t = 'Athena detector';
-      body = `Fuses ${esc([...S.sensors].map((k) => SNAME[k]).join(', ') || '—')} with load- and ambient-adjusted baselines. Output is a model opinion on the data; a person decides.`;
-      cfg = 'baseline: load_adjusted\nfusion: multi_sensor\nconfidence: reported';
+      t = 'Detector (planned example)';
+      body = `Example inputs: ${esc([...S.sensors].map((k) => SNAME[k]).join(', ') || '—')}. Multi-sensor fusion and load-adjusted baselines are not running here; a person would still review any future model output.`;
+      cfg = '# example only — not applied\nbaseline: planned\nfusion: not active\nconfidence: not reported';
     } else {
-      t = 'Alert rules';
-      body = `Failure modes: ${esc([...S.modes].map((m) => m.split(':')[1].replace(/_/g, ' ')).join(', ') || '—')}. Requires sustained drift over several cycles; ignores startup surges and heatwave load.`;
-      cfg = 'require_sustained_cycles: 3\nignore_startup_transient: true\ncondition_on: [ambient_temp, occupancy]';
+      t = 'Alert rules (planned example)';
+      body = `Example failure-mode labels: ${esc([...S.modes].map((m) => m.split(':')[1].replace(/_/g, ' ')).join(', ') || '—')}. No alert is evaluated or dispatched from this screen.`;
+      cfg = '# example only — not applied\nrequire_sustained_cycles: planned\nignore_startup_transient: planned';
     }
     detailEl.className = 'mt-3 rounded-xl border border-a-accent bg-a-s2 p-3 text-sm text-a-text';
     detailEl.innerHTML = `<p class="font-display font-bold">${esc(t)}</p><p class="mt-1 text-a-muted">${body}</p><pre class="mt-2 overflow-auto rounded-lg bg-a-surface p-2 font-mono text-xs text-a-text">${esc(cfg)}</pre>`;
@@ -464,10 +659,10 @@
       hud_design_directives: {
         layout_mode: 'Triage & Condition-Based Maintenance',
         primary_widgets: [
-          'Asset Health Severity Matrix',
-          ...(S.sensors.has('thermal') ? ['Thermal/RGB split view with delta-T callouts'] : []),
-          ...(S.sensors.has('vib') ? ['30-day vibration RMS & current sparklines'] : []),
-          'One-click work-order dispatch & severity override',
+          'Example asset health matrix (planning)',
+          ...(S.sensors.has('thermal') ? ['Example thermal/RGB split (not measured temperature)'] : []),
+          ...(S.sensors.has('vib') ? ['Example vibration / current sparklines (not live)'] : []),
+          'Example work-order hand-off (not dispatched)',
         ],
       },
     };
@@ -554,12 +749,13 @@
     payload.sources = [{
       id: payload.sources[0]?.id || crypto.randomUUID(),
       asset_ids: [assetId],
-      type: f.source.value || [...S.inp].join(', '),
+      type: f.source.value || [...S.inp].join(', ') || (S.sourceChoice === 'unknown' ? 'not decided yet' : ''),
       modality,
-      protocol,
+      protocol: protocol || 'unknown',
       conditions: f.conditions.value,
       sampling: f.sampling.value,
       capability_status: 'planned',
+      connection_status: 'not_connected',
     }];
     payload.processing = [{
       asset_id: assetId,
@@ -580,6 +776,14 @@
       capability_status: 'planned',
     }];
     payload.review = { confirmed_by_user: f.confirmed.checked };
+    const sourceChoiceId = S.sourceChoice || 'unknown';
+    const connectorPlan = sourceChoiceId === 'mqtt_tls'
+      ? { id: 'mqtt_tls', status: 'planned', connected: false, accepts_credentials: false }
+      : sourceChoiceId === 'https_json'
+        ? { id: 'https_json', status: 'planned', connected: false, accepts_credentials: false }
+        : sourceChoiceId === 'unknown'
+          ? { id: null, status: 'unknown', connected: false, accepts_credentials: false }
+          : { id: sourceChoiceId, status: 'planned', connected: false, accepts_credentials: false };
     payload.extensions = {
       selected_assets: [...S.assets],
       selected_modes: [...S.modes],
@@ -592,6 +796,8 @@
       free_io: f.free_io.value,
       preview_model: previewModel.value,
       sim: S.sim,
+      source_choice: sourceChoiceId,
+      connector_plan: connectorPlan,
     };
     return payload;
   }
@@ -663,7 +869,24 @@
       extract([persona.decision_goal, asset.type, asset.observables?.[0], source.type, source.conditions, output.type].filter(Boolean).join(' '));
     }
     f.confirmed.checked = saved.review?.confirmed_by_user === true;
+    /* resume plain source choice (D02) — planning only; prefer saved source_choice */
+    let resumeId = (ext.source_choice && SOURCE_PLAIN_BY_ID[ext.source_choice])
+      ? ext.source_choice
+      : null;
+    if (!resumeId) {
+      const proto = (f.protocol && f.protocol.value) || '';
+      const custom = ((f.protocol_custom && f.protocol_custom.value) || '').trim().toLowerCase();
+      resumeId = 'unknown';
+      if (proto === 'MQTT/MQTTS') resumeId = 'mqtt_tls';
+      else if (proto === 'RTSP') resumeId = 'camera';
+      else if (proto in { 'Modbus TCP':1, 'Modbus RTU':1, 'BACnet/IP':1, 'BACnet MS/TP':1, 'OPC UA':1 }) resumeId = 'building_meters';
+      else if (proto === 'custom' && custom.includes('https')) resumeId = 'https_json';
+      else if (proto === 'custom' || proto === 'LoRaWAN' || proto === 'BLE') resumeId = 'other';
+      else if (proto && proto !== 'unknown') resumeId = 'other';
+    }
+    applySourceChoice(resumeId, { render: false });
     show();
+    refreshSimulation();
   }
 
   async function request(url, method = 'GET', data) {
@@ -711,7 +934,7 @@
     const f = form.elements;
     f.role.value = 'Operation & Maintenance Supervisor';
     f.industry.value = 'building_operations';
-    f.decision_goal.value = 'Prevent unplanned downtime and costly emergency repairs by catching early equipment deterioration';
+    f.decision_goal.value = 'Help a person notice unusual pump or chiller readings before deciding on maintenance';
     f.kpi.value = 'Unplanned downtime, hours per month';
     f.reviewer.value = 'O&M Supervisor';
     f.observable.value = 'Bearing vibration drift, thermal hotspots, and phase imbalance';
@@ -722,9 +945,9 @@
     f.conditions.value = 'Plant room, electrical riser, basement pump room';
     f.protocol.value = 'Modbus TCP';
     f.protocol_custom.value = '';
-    f.output.value = 'Athena-OS Live HUD & CMMS preventive work orders';
+    f.output.value = 'Operator HUD (planned) and CMMS hand-off (planned)';
     f.owner.value = 'Maintenance lead';
-    f.hud_requirements.value = 'Show asset health matrix, thermal hotspots, 30-day vibration RMS, and work-order dispatch';
+    f.hud_requirements.value = 'Planning example only: asset status board, illustrative thermal cues, example vibration trend, and a sample work queue — not live dispatch';
     f.project_name.value = 'Plant room early deterioration';
     f.project_modality.value = 'custom';
     f.project_custom_modality.value = 'Multi-sensor plant telemetry';
@@ -742,7 +965,7 @@
     S.sel = 'fusion';
     step = 4;
     show();
-    say('Loaded O&M plant-room example. Use Healthy / Drift / Resolved to simulate HUD states.');
+    say('Loaded O&M plant-room planning example. Use Normal / Unusual / Missing data to explore simulated HUD states — not live equipment.');
   }
 
   function applyPreset(kind) {
@@ -823,7 +1046,11 @@
     }
     if (t.dataset.sim !== undefined) {
       S.sim = Number(t.dataset.sim);
-      updateScene();
+      refreshSimulation();
+      return;
+    }
+    if (t.dataset.sourceChoice !== undefined) {
+      applySourceChoice(t.dataset.sourceChoice);
       return;
     }
     if (t.dataset.focusZone !== undefined) {
@@ -876,9 +1103,31 @@
     renderPreview();
   });
 
+
+  function bindSourceChoiceKeyboard() {
+    const group = document.getElementById('source-choices');
+    if (!group) return;
+    const buttons = () => [...group.querySelectorAll('[data-source-choice]')];
+    group.addEventListener('keydown', (event) => {
+      const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+      const delta = keys[event.key];
+      if (!delta) return;
+      const list = buttons();
+      if (!list.length) return;
+      event.preventDefault();
+      const current = list.findIndex((b) => b.getAttribute('aria-checked') === 'true');
+      const next = list[(Math.max(current, 0) + delta + list.length) % list.length];
+      next.focus();
+      applySourceChoice(next.getAttribute('data-source-choice'));
+    });
+  }
+
+  bindSourceChoiceKeyboard();
   buildScene();
+  applySourceChoice(S.sourceChoice || 'unknown', { render: false });
+  refreshSimulation(); /* seed HUD from GET /api/detector-discovery/simulation */
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    setInterval(updateScene, 2000);
+    setInterval(updateScene, 2000); /* visual tick only — does not re-fetch simulation */
   }
 
   (async () => {
@@ -891,6 +1140,7 @@
         payload = existing.payload;
         hydrate(payload,existing.project_details||{});
         say('Resumed your saved draft.');
+        refreshSimulation();
         return;
       }
     } catch (e) {

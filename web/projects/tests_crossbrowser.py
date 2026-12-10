@@ -342,7 +342,10 @@ class BrowserSmokeKitTests(TestCase):
     def test_playwright_is_not_a_runtime_dependency(self) -> None:
         for name in ("requirements.txt", "requirements-autolabel.txt"):
             self.assertNotIn("playwright", (SCRIPTS.parent / name).read_text().lower())
-        self.assertFalse((SCRIPTS.parent / "package.json").exists())
+        # Optional Node tooling (e.g. Tailwind) may ship a package.json; Playwright must not.
+        pkg = SCRIPTS.parent / "package.json"
+        if pkg.exists():
+            self.assertNotIn("playwright", pkg.read_text().lower())
 
     def test_ci_job_is_optional_and_limited_to_dispatch_and_console_front_end_changes(self) -> None:
         text = WORKFLOW.read_text()
