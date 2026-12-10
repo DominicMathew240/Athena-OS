@@ -21,6 +21,7 @@ export function RealAudioWaveform({ variant = "fault", compact = false }) {
   const lowerPeak = [];
   const upperRms = [];
   const lowerRms = [];
+  const trace = [];
 
   for (let i = 0; i < steps; i += 1) {
     const t = i / (steps - 1);
@@ -34,6 +35,8 @@ export function RealAudioWaveform({ variant = "fault", compact = false }) {
     let posAmp = 0.08 + 0.06 * Math.abs(Math.sin(t * Math.PI * 18)) + randA * 0.05;
     let negAmp = 0.08 + 0.06 * Math.abs(Math.cos(t * Math.PI * 18)) + randB * 0.05;
     let rms = 0.07 + 0.03 * Math.sin(t * Math.PI * 12);
+    // Continuous bipolar sample (oscilloscope stroke) on top of the envelope.
+    let sample = Math.sin(i * 1.85) * 0.22 + Math.sin(i * 0.37) * 0.08;
 
     if (variant === "fault") {
       const cycle = (t * 7.2) % 1;
@@ -43,6 +46,7 @@ export function RealAudioWaveform({ variant = "fault", compact = false }) {
       posAmp = Math.min(0.95, posAmp + impact * 0.72 * (0.7 + 0.3 * randA) + secondary * 0.32 * ring);
       negAmp = Math.min(0.95, negAmp + impact * 0.68 * (0.7 + 0.3 * randB) + secondary * 0.28 * ring);
       rms = Math.min(0.55, 0.14 + impact * 0.28 + secondary * 0.1);
+      sample = Math.sin(i * 2.4) * (0.18 + impact * 0.72) + Math.sin(i * 0.55) * secondary * 0.35;
     } else if (variant === "slip") {
       const gate1 = Math.exp(-Math.pow((t - 0.34) / 0.09, 2));
       const gate2 = Math.exp(-Math.pow((t - 0.68) / 0.12, 2));
@@ -50,18 +54,25 @@ export function RealAudioWaveform({ variant = "fault", compact = false }) {
       posAmp = Math.min(0.92, posAmp + env * (0.45 + 0.38 * randA));
       negAmp = Math.min(0.92, negAmp + env * (0.44 + 0.38 * randB));
       rms = Math.min(0.58, 0.08 + env * 0.36);
+      sample = Math.sin(i * 3.1) * (0.12 + env * 0.7) + Math.sin(i * 0.9) * env * 0.2;
+    } else {
+      sample = Math.sin(i * 1.15) * 0.28 + Math.sin(i * 0.21) * 0.06;
     }
+
+    sample = Math.max(-0.95, Math.min(0.95, sample));
 
     const pyTop = (midY - posAmp * halfH).toFixed(1);
     const pyBot = (midY + negAmp * halfH).toFixed(1);
     const ryTop = (midY - rms * halfH).toFixed(1);
     const ryBot = (midY + rms * halfH).toFixed(1);
     const px = x.toFixed(1);
+    const sy = (midY - sample * halfH).toFixed(1);
 
     upperPeak.push(`${px},${pyTop}`);
     lowerPeak.unshift(`${px},${pyBot}`);
     upperRms.push(`${px},${ryTop}`);
     lowerRms.unshift(`${px},${ryBot}`);
+    trace.push(`${i === 0 ? "M" : "L"}${px} ${sy}`);
   }
 
   const peakPolygon = [...upperPeak, ...lowerPeak].join(" ");
@@ -97,6 +108,7 @@ export function RealAudioWaveform({ variant = "fault", compact = false }) {
       <line x1={padL} y1={midY} x2={w - padR} y2={midY} className="lp-pcm-zero" />
       <polygon points={peakPolygon} className="lp-pcm-peak" data-sev={sev} />
       <polygon points={rmsPolygon} className="lp-pcm-rms" data-sev={sev} />
+      <path d={trace.join(" ")} className="lp-pcm-trace" data-sev={sev} fill="none" />
     </svg>
   );
 }

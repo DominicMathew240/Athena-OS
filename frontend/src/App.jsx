@@ -126,9 +126,9 @@ function ThemeToggle() {
 }
 
 function Demo() {
-  const [current, setCurrent] = useState("corrosion");
+  const [current, setCurrent] = useState("audio");
   const [swapping, setSwapping] = useState(false);
-  const [shown, setShown] = useState(SCENES.corrosion);
+  const [shown, setShown] = useState(SCENES.audio);
   const [activeFinding, setActiveFinding] = useState(0);
   const [auto, setAuto] = useState(true);
   const [scanPulse, setScanPulse] = useState(0);

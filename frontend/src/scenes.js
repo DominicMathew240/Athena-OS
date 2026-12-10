@@ -112,4 +112,4 @@ export const SCENES = {
   },
 };
 
-export const SCENE_ORDER = ["corrosion", "parking", "footfall", "audio", "ocr"];
+export const SCENE_ORDER = ["audio", "corrosion", "parking", "footfall", "ocr"];

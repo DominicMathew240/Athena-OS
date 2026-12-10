@@ -68,6 +68,15 @@
   --sb-active-bg: rgb(56 189 248 / .14);
   --sb-active: #7dd3fc;
   --sb-accent: #38bdf8;
+
+  /* Legacy landing aliases — form, changelog, and older sections still name these. */
+  --c-ink: var(--c-text);
+  --c-ink-2: var(--c-text-2);
+  --c-ink-3: var(--c-text-3);
+  --c-fill: var(--c-surface);
+  --c-fill-2: var(--c-surface-2);
+  --c-canvas: var(--c-bg);
+  --f-mono: var(--font-mono);
 }
 
 :root:has(> head > meta[name="color-scheme"][content="light"]),
