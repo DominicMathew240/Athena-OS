@@ -15,6 +15,22 @@
 .lp img { display: block; max-width: 100%; height: auto; }
 .lp [hidden] { display: none !important; }
 .lp a { color: inherit; }
+/* .lp a { color: inherit } is 0,1,1 and beats single-class .lp-btn--* colours —
+   restore CTA label colours on <a class="lp-btn"> in both themes. */
+.lp a.lp-btn { text-decoration: none; }
+.lp a.lp-btn--primary,
+.lp a.lp-btn--primary:visited { color: var(--c-on-accent); }
+.lp a.lp-btn--primary:hover,
+.lp a.lp-btn--primary:focus-visible { color: var(--c-on-accent); }
+.lp a.lp-btn--outline,
+.lp a.lp-btn--outline:visited { color: var(--c-text); }
+.lp a.lp-btn--outline:hover,
+.lp a.lp-btn--outline:focus-visible { color: var(--c-text); }
+.lp a.lp-btn--line,
+.lp a.lp-btn--line:visited { color: var(--c-text); }
+.lp a.lp-btn--line:hover,
+.lp a.lp-btn--line:focus-visible { color: var(--c-text); }
+.lp a.lp-skip { color: var(--c-on-accent); }
 .lp :focus-visible { outline: 3px solid var(--c-accent); outline-offset: 3px; border-radius: 4px; }
 .lp ::selection { background: var(--c-accent); color: var(--c-on-accent); }
 .lp .ico { flex: none; }
@@ -58,7 +74,10 @@ html:has(body.lp) { container-type: scroll-state; }
 .lp-nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-block-size: 4rem; }
 .lp-nav-inner > * { flex-shrink: 0; white-space: nowrap; }
 
-.lp-brand {
+.lp-brand,
+.lp a.lp-brand,
+.lp a.lp-brand:visited,
+.lp a.lp-brand:hover {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -1257,15 +1276,63 @@ html:has(body.lp) { container-type: scroll-state; }
 .lp-final::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgb(8 12 18 / .85) 0%, rgb(8 12 18 / .62) 50%, rgb(8 12 18 / .9) 100%); }
 .lp-final .lp-h2 { max-width: 16ch; font-size: clamp(38px, 5.5vw, 76px); color: #fff; }
 .lp-final .lp-sub { color: #cbd5e1; }
-.lp-final .lp-btn--line { border-color: rgb(255 255 255 / .28); background: rgb(15 21 30 / .85); color: #fff; }
-.lp-final .lp-btn--line:hover { border-color: #7dd3fc; background: rgb(56 189 248 / .2); }
+.lp-final .lp-btn--primary,
+.lp-final a.lp-btn--primary,
+.lp-final a.lp-btn--primary:visited,
+.lp-final a.lp-btn--primary:hover,
+.lp-final a.lp-btn--primary:focus-visible {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #fff;
+}
+.lp-final .lp-btn--primary:hover,
+.lp-final a.lp-btn--primary:hover {
+  background: #075985;
+  border-color: #075985;
+  color: #fff;
+}
+.lp-final .lp-btn--line,
+.lp-final a.lp-btn--line,
+.lp-final a.lp-btn--line:visited,
+.lp-final a.lp-btn--line:hover,
+.lp-final a.lp-btn--line:focus-visible {
+  border-color: rgb(255 255 255 / .28);
+  background: rgb(15 21 30 / .85);
+  color: #fff;
+}
+.lp-final .lp-btn--line:hover,
+.lp-final a.lp-btn--line:hover {
+  border-color: #7dd3fc;
+  background: rgb(56 189 248 / .2);
+  color: #fff;
+}
+/* Outline on the photo band must not keep light-theme surface + pale inherit text. */
+.lp-final .lp-btn--outline,
+.lp-final a.lp-btn--outline,
+.lp-final a.lp-btn--outline:visited,
+.lp-final a.lp-btn--outline:hover,
+.lp-final a.lp-btn--outline:focus-visible {
+  border-color: rgb(255 255 255 / .34);
+  background: rgb(15 21 30 / .72);
+  color: #fff;
+}
+.lp-final .lp-btn--outline:hover,
+.lp-final a.lp-btn--outline:hover {
+  border-color: #7dd3fc;
+  background: rgb(56 189 248 / .2);
+  color: #fff;
+}
+.lp-final .lp-fine { margin: 18px 0 0; color: #94a3b8; font-size: 14px; }
 .lp-fine { margin: 18px 0 0; color: #94a3b8; font-size: 14px; }
 
-.lp-foot { border-top: 1px solid var(--c-line); background: var(--c-surface); padding: 28px 0; }
+.lp-foot { border-top: 1px solid var(--c-line); background: var(--c-surface); padding: 28px 0; color: var(--c-text); }
 .lp-foot-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+.lp-foot .lp-brand { color: var(--c-text); }
 .lp-foot p { margin: 0; color: var(--c-text-2); font-size: 14px; }
-.lp-foot a { color: var(--c-accent); text-decoration: none; }
-.lp-foot a:hover { text-decoration: underline; }
+.lp-foot a { color: var(--c-accent); text-decoration: none; font-weight: 650; }
+.lp-foot a:hover { text-decoration: underline; color: var(--c-accent-hover); }
+.lp-foot a.lp-brand,
+.lp-foot a.lp-brand:hover { color: var(--c-text); text-decoration: none; font-weight: inherit; }
 
 /* Scroll reveal */
 .lp-reveal { opacity: 0; transform: translateY(16px); transition: opacity .55s var(--ease), transform .55s var(--ease); }
