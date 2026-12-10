@@ -1,16 +1,16 @@
 {
   "siteUrl": "https://dominicmathew240.github.io/Athena-OS",
   "name": "Athena OS",
-  "releaseVersion": "1.12.1",
+  "releaseVersion": "1.13.0",
   "headline": "Train AI on all your data.",
   "definition": "Athena OS is an open-source, self-hosted no-code AI training and visual inspection platform across photos, video, audio, handwriting, documents, signals, and spreadsheets. Apache-2.0.",
-  "description": "Train AI on all your data: photos, audio, handwriting, documents, signals, and spreadsheets. Self-hosted, no-code, Apache-2.0. Current release 1.12.1.",
+  "description": "Train AI on all your data: photos, audio, handwriting, documents, signals, and spreadsheets. Self-hosted, no-code, Apache-2.0. Current release 1.13.0.",
   "features": [
     "No-code AI setup across Photos, Sounds, Handwriting, Spreadsheets, Text notes, and Sensors",
     "Ask plain-language questions on photos or 6-frame video clips with counts and marked regions",
     "Step-by-step guided workflow from sample upload to accuracy check and real-world review",
     "Built-in private Qwen AI by default, or connect your own cloud or local AI",
-    "Local digital twin model preview and recorded-video operations drafts (v1.12.x)"
+    "Guided custom-detector planning drafts with simulated plant-room preview (planning only — not live equipment)"
   ],
   "interest": {
     "heading": "Register interest in the open-source project",
@@ -38,6 +38,18 @@
     ]
   },
   "changelog": [
+    {
+      "version": "1.13.0",
+      "date": "2026-12-10",
+      "title": "Detector discovery planning and Challenge 02",
+      "items": [
+        "Guided custom-detector discovery: save and resume a planning draft, confirm a specification, hand off to a project — planning only; does not connect equipment or train models",
+        "Plain-language data-source choices, including “I don’t know yet,” without forcing technical fields",
+        "Simulated plant-room scene and modality-driven HUD preview clearly labeled simulated — not live measurements",
+        "MQTT-TLS connector planning stub only: describes a planned connector, refuses credentials, never opens a live socket",
+        "Challenge 02 Safer Urban Mobility demonstration page with synthetic demo — not live traffic systems"
+      ]
+    },
     {
       "version": "1.12.1",
       "date": "2026-12-03",
@@ -89,7 +101,7 @@
   "faq": [
     {
       "q": "What is Athena OS?",
-      "a": "Athena OS is an open-source, self-hosted AI training and inspection platform. Today you can inspect photos or 6-frame clips in plain words and train custom models across images, audio clips, handwriting, spreadsheets, text, and sensor signals — with multi-sensor fusion and edge deployment designed to run right on your site. Current product release: 1.12.1."
+      "a": "Athena OS is an open-source, self-hosted AI training and inspection platform. Today you can inspect photos or 6-frame clips in plain words and train custom models across images, audio clips, handwriting, spreadsheets, text, and sensor signals — with multi-sensor fusion and edge deployment designed to run right on your site. Current product release: 1.13.0."
     },
     {
       "q": "Do I need to write code?",
