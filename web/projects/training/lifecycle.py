@@ -103,18 +103,29 @@ def record_worker_heartbeat(
     key: str, state: str = "ready", backends: dict[str, bool] | None = None, extras: dict[str, Any] | None = None
 ) -> None:
     """``extras`` are facts about the helper's own environment (for example whether it may download weights)."""
-    cache.set(key, {"state": state, "backends": backends or {}, **(extras or {})}, HEARTBEAT_TTL_SECONDS)
+    cache.set(
+        key,
+        {"state": state, "backends": backends or {}, "updated_at": timezone.now().isoformat(), **(extras or {})},
+        HEARTBEAT_TTL_SECONDS,
+    )
 
 
 def worker_status(key: str = WORKER_KEY) -> dict[str, Any]:
     beat = cache.get(key)
     if not isinstance(beat, dict):
-        return {"online": False, "loading": False, "backends": {}, "downloads_allowed": None}
+        return {
+            "online": False,
+            "loading": False,
+            "backends": {},
+            "downloads_allowed": None,
+            "last_heartbeat_at": None,
+        }
     return {
         "online": True,
         "loading": beat.get("state") == "loading",
         "backends": beat.get("backends", {}),
         "downloads_allowed": beat.get("downloads_allowed"),  # None: an older helper that does not say
+        "last_heartbeat_at": beat.get("updated_at"),
     }
 
 

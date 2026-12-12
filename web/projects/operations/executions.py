@@ -56,7 +56,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.files.storage import default_storage
-from django.db import close_old_connections, transaction
+from django.db import OperationalError, close_old_connections, transaction
 from django.utils import timezone
 
 from .. import source_time
@@ -288,6 +288,35 @@ def serialize_progress_checkpoint(execution: OperationExecution) -> dict:
     return data
 
 
+def _is_sqlite_lock_error(exc: BaseException) -> bool:
+    """Return True only for transient SQLite lock errors (table or file locked)."""
+    return isinstance(exc, OperationalError) and "locked" in str(exc).lower()
+
+
+def _run_with_lock_retry(
+    operation,
+    *,
+    max_attempts: int = 12,
+    base_delay: float = 0.015,
+    max_delay: float = 0.15,
+):
+    """Retry a top-level DB operation across bounded transient SQLite lock errors.
+
+    Must wrap the whole ``transaction.atomic()`` unit rather than retrying inside
+    an open atomic block; if already inside an outer atomic block, executes once
+    without catching so outer transaction boundaries stay intact.
+    """
+    if transaction.get_connection().in_atomic_block:
+        return operation()
+    for attempt in range(max_attempts):
+        try:
+            return operation()
+        except OperationalError as exc:
+            if not _is_sqlite_lock_error(exc) or attempt + 1 >= max_attempts:
+                raise
+            time.sleep(min(max_delay, base_delay * (attempt + 1)))
+
+
 def checkpoint_progress(
     execution: OperationExecution,
     owner_key: str,
@@ -330,77 +359,80 @@ def checkpoint_progress(
     except (TypeError, ValueError) as error:
         raise CheckpointError("Checkpoint effects are not canonically JSON-serializable.") from error
 
-    with transaction.atomic():
-        # Lock first; freshness is computed only after the row is held — never from a
-        # pre-lock clock read that could go stale while waiting on select_for_update.
-        row = (
-            OperationExecution.objects.select_for_update()
-            .filter(
-                pk=execution.pk,
+    def _write_checkpoint() -> bool:
+        with transaction.atomic():
+            # Lock first; freshness is computed only after the row is held — never from a
+            # pre-lock clock read that could go stale while waiting on select_for_update.
+            row = (
+                OperationExecution.objects.select_for_update()
+                .filter(
+                    pk=execution.pk,
+                    status=OperationExecution.RUNNING,
+                    lease_owner=owner_key,
+                )
+                .first()
+            )
+            if row is None:
+                return False
+            now = timezone.now()
+            if row.lease_expires_at is None or row.lease_expires_at <= now:
+                return False
+            previous = row.progress_checkpoint or {}
+            completed = [s for s in (previous.get("completed_stages") or []) if s in KNOWN_STAGES]
+            if stage not in completed:
+                completed.append(stage)
+            if incoming_coverage is not None:
+                coverage = incoming_coverage
+            elif "timeline_coverage" in previous:
+                coverage = _normalized_timeline_coverage(previous.get("timeline_coverage"))
+            else:
+                coverage = None
+            detector_completed = STAGE_DETECTOR_SAMPLED in completed
+            if not detector_completed:
+                effective_sampled = False
+                effective_full_coverage = False
+            else:
+                effective_sampled = True if sampled_analysis is None else bool(sampled_analysis)
+                effective_full_coverage = bool(
+                    full_frame_coverage
+                    and not effective_sampled
+                    and coverage is not None
+                    and coverage.get("gap_count", 1) == 0
+                    and coverage.get("late_frame_count", 1) == 0
+                    and coverage.get("frame_count", 0) > 0
+                )
+            payload = {
+                "stage": stage,
+                "completed_stages": completed,
+                "sampled_analysis": effective_sampled,
+                "full_frame_coverage": effective_full_coverage,
+                "recovery": RECOVERY_NOT_RESUMABLE,
+                "effects": effects,
+                "updated_at": now.isoformat(),
+            }
+            if coverage is not None:
+                payload["timeline_coverage"] = coverage
+            try:
+                encoded = json.dumps(
+                    payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+                )
+            except (TypeError, ValueError) as error:
+                raise CheckpointError("Checkpoint is not canonically JSON-serializable.") from error
+            if len(encoded.encode("utf-8")) > MAX_CHECKPOINT_BYTES:
+                raise CheckpointError(
+                    f"Checkpoint exceeds the {MAX_CHECKPOINT_BYTES}-byte bound "
+                    f"(effects were {len(encoded_effects.encode('utf-8'))} bytes)."
+                )
+            # One guarded UPDATE keeps the stage write atomic with the lease predicate.
+            changed = OperationExecution.objects.filter(
+                pk=row.pk,
                 status=OperationExecution.RUNNING,
                 lease_owner=owner_key,
-            )
-            .first()
-        )
-        if row is None:
-            return False
-        now = timezone.now()
-        if row.lease_expires_at is None or row.lease_expires_at <= now:
-            return False
-        previous = row.progress_checkpoint or {}
-        completed = [s for s in (previous.get("completed_stages") or []) if s in KNOWN_STAGES]
-        if stage not in completed:
-            completed.append(stage)
-        if incoming_coverage is not None:
-            coverage = incoming_coverage
-        elif "timeline_coverage" in previous:
-            coverage = _normalized_timeline_coverage(previous.get("timeline_coverage"))
-        else:
-            coverage = None
-        detector_completed = STAGE_DETECTOR_SAMPLED in completed
-        if not detector_completed:
-            effective_sampled = False
-            effective_full_coverage = False
-        else:
-            effective_sampled = True if sampled_analysis is None else bool(sampled_analysis)
-            effective_full_coverage = bool(
-                full_frame_coverage
-                and not effective_sampled
-                and coverage is not None
-                and coverage.get("gap_count", 1) == 0
-                and coverage.get("late_frame_count", 1) == 0
-                and coverage.get("frame_count", 0) > 0
-            )
-        payload = {
-            "stage": stage,
-            "completed_stages": completed,
-            "sampled_analysis": effective_sampled,
-            "full_frame_coverage": effective_full_coverage,
-            "recovery": RECOVERY_NOT_RESUMABLE,
-            "effects": effects,
-            "updated_at": now.isoformat(),
-        }
-        if coverage is not None:
-            payload["timeline_coverage"] = coverage
-        try:
-            encoded = json.dumps(
-                payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
-            )
-        except (TypeError, ValueError) as error:
-            raise CheckpointError("Checkpoint is not canonically JSON-serializable.") from error
-        if len(encoded.encode("utf-8")) > MAX_CHECKPOINT_BYTES:
-            raise CheckpointError(
-                f"Checkpoint exceeds the {MAX_CHECKPOINT_BYTES}-byte bound "
-                f"(effects were {len(encoded_effects.encode('utf-8'))} bytes)."
-            )
-        # One guarded UPDATE keeps the stage write atomic with the lease predicate.
-        changed = OperationExecution.objects.filter(
-            pk=row.pk,
-            status=OperationExecution.RUNNING,
-            lease_owner=owner_key,
-            lease_expires_at__gt=now,
-        ).update(progress_checkpoint=payload)
-        return bool(changed)
+                lease_expires_at__gt=now,
+            ).update(progress_checkpoint=payload)
+            return bool(changed)
+
+    return _run_with_lock_retry(_write_checkpoint)
 
 
 # -- claim -----------------------------------------------------------------------------------
@@ -412,34 +444,40 @@ def claim_next_execution(owner_key: str, lease_seconds: int = LEASE_SECONDS) -> 
     claimer's update matches the queued row first wins, and every other claimer
     sees no row. The lease is extended by heartbeats while the work runs.
     """
-    with transaction.atomic():
-        row = (
-            OperationExecution.objects.filter(status=OperationExecution.QUEUED)
-            .select_for_update()
-            .order_by("created_at")
-            .first()
-        )
-        if row is None:
-            return None
-        now = timezone.now()
-        claimed = OperationExecution.objects.filter(pk=row.pk, status=OperationExecution.QUEUED).update(
-            status=OperationExecution.RUNNING,
-            started_at=now,
-            heartbeat_at=now,
-            lease_owner=owner_key,
-            lease_expires_at=now + timedelta(seconds=lease_seconds),
-        )
-        if not claimed:
-            return None
-        return OperationExecution.objects.select_related("bundle", "recording").get(pk=row.pk)
+    def _claim() -> OperationExecution | None:
+        with transaction.atomic():
+            row = (
+                OperationExecution.objects.filter(status=OperationExecution.QUEUED)
+                .select_for_update()
+                .order_by("created_at")
+                .first()
+            )
+            if row is None:
+                return None
+            now = timezone.now()
+            claimed = OperationExecution.objects.filter(pk=row.pk, status=OperationExecution.QUEUED).update(
+                status=OperationExecution.RUNNING,
+                started_at=now,
+                heartbeat_at=now,
+                lease_owner=owner_key,
+                lease_expires_at=now + timedelta(seconds=lease_seconds),
+            )
+            if not claimed:
+                return None
+            return OperationExecution.objects.select_related("bundle", "recording").get(pk=row.pk)
+
+    return _run_with_lock_retry(_claim)
 
 
 def release_lease(execution_id, owner_key: str) -> bool:
     """Give a lease back (worker shutting down between jobs). Returns True when held."""
-    changed = OperationExecution.objects.filter(
-        pk=execution_id, status=OperationExecution.RUNNING, lease_owner=owner_key
-    ).update(lease_owner="", lease_expires_at=None, heartbeat_at=timezone.now())
-    return bool(changed)
+    def _release() -> bool:
+        changed = OperationExecution.objects.filter(
+            pk=execution_id, status=OperationExecution.RUNNING, lease_owner=owner_key
+        ).update(lease_owner="", lease_expires_at=None, heartbeat_at=timezone.now())
+        return bool(changed)
+
+    return _run_with_lock_retry(_release)
 
 
 def _finish_owned(
@@ -458,21 +496,24 @@ def _finish_owned(
     matches no row and the late writer changes nothing — the training SIGKILL
     no-duplicate guarantee, plus ownership fencing.
     """
-    now = timezone.now()
-    changed = OperationExecution.objects.filter(
-        pk=execution.pk,
-        status=OperationExecution.RUNNING,
-        lease_owner=owner_key,
-        lease_expires_at__gt=now,
-    ).update(
-        status=status,
-        finished_at=now,
-        error=error[:MAX_ERROR_CHARS],
-        result=result or {},
-        lease_owner="",
-        lease_expires_at=None,
-    )
-    return bool(changed)
+    def _finish() -> bool:
+        now = timezone.now()
+        changed = OperationExecution.objects.filter(
+            pk=execution.pk,
+            status=OperationExecution.RUNNING,
+            lease_owner=owner_key,
+            lease_expires_at__gt=now,
+        ).update(
+            status=status,
+            finished_at=now,
+            error=error[:MAX_ERROR_CHARS],
+            result=result or {},
+            lease_owner="",
+            lease_expires_at=None,
+        )
+        return bool(changed)
+
+    return _run_with_lock_retry(_finish)
 
 
 def _finish_abandoned(execution, *, deadline) -> bool:
@@ -484,33 +525,36 @@ def _finish_abandoned(execution, *, deadline) -> bool:
     writes the abandoned-worker error; the API derives the bounded interruption
     summary from that terminal state, leaving the bounded checkpoint unchanged.
     """
-    now = timezone.now()
-    with transaction.atomic():
-        row = (
-            OperationExecution.objects.select_for_update()
-            .filter(
-                pk=execution.pk,
+    def _abandon() -> bool:
+        now = timezone.now()
+        with transaction.atomic():
+            row = (
+                OperationExecution.objects.select_for_update()
+                .filter(
+                    pk=execution.pk,
+                    status=OperationExecution.RUNNING,
+                    lease_expires_at__lt=deadline,
+                )
+                .first()
+            )
+            if row is None:
+                return False
+            updates = {
+                "status": OperationExecution.FAILED,
+                "finished_at": now,
+                "error": ABANDONED_WORKER_ERROR,
+                "result": {},
+                "lease_owner": "",
+                "lease_expires_at": None,
+            }
+            changed = OperationExecution.objects.filter(
+                pk=row.pk,
                 status=OperationExecution.RUNNING,
                 lease_expires_at__lt=deadline,
-            )
-            .first()
-        )
-        if row is None:
-            return False
-        updates = {
-            "status": OperationExecution.FAILED,
-            "finished_at": now,
-            "error": ABANDONED_WORKER_ERROR,
-            "result": {},
-            "lease_owner": "",
-            "lease_expires_at": None,
-        }
-        changed = OperationExecution.objects.filter(
-            pk=row.pk,
-            status=OperationExecution.RUNNING,
-            lease_expires_at__lt=deadline,
-        ).update(**updates)
-        return bool(changed)
+            ).update(**updates)
+            return bool(changed)
+
+    return _run_with_lock_retry(_abandon)
 
 
 # Backward-compatible name used by a few tests that probe the post-terminal guard.
@@ -542,24 +586,27 @@ def _beat(execution, owner_key: str, lease_seconds: int) -> bool:
     not resurrect expiry. Wrong owner or non-RUNNING yields False and renews
     nothing. Callers treat False as lost lease and abort irreversible work.
     """
-    with transaction.atomic():
-        row = (
-            OperationExecution.objects.select_for_update()
-            .filter(pk=execution.pk, status=OperationExecution.RUNNING, lease_owner=owner_key)
-            .first()
-        )
-        if row is None:
-            return False
-        now = timezone.now()
-        if row.lease_expires_at is None or row.lease_expires_at <= now:
-            return False
-        changed = OperationExecution.objects.filter(
-            pk=row.pk,
-            status=OperationExecution.RUNNING,
-            lease_owner=owner_key,
-            lease_expires_at__gt=now,
-        ).update(heartbeat_at=now, lease_expires_at=now + timedelta(seconds=lease_seconds))
-        return bool(changed)
+    def _refresh() -> bool:
+        with transaction.atomic():
+            row = (
+                OperationExecution.objects.select_for_update()
+                .filter(pk=execution.pk, status=OperationExecution.RUNNING, lease_owner=owner_key)
+                .first()
+            )
+            if row is None:
+                return False
+            now = timezone.now()
+            if row.lease_expires_at is None or row.lease_expires_at <= now:
+                return False
+            changed = OperationExecution.objects.filter(
+                pk=row.pk,
+                status=OperationExecution.RUNNING,
+                lease_owner=owner_key,
+                lease_expires_at__gt=now,
+            ).update(heartbeat_at=now, lease_expires_at=now + timedelta(seconds=lease_seconds))
+            return bool(changed)
+
+    return _run_with_lock_retry(_refresh)
 
 
 def fail_abandoned_executions(lease_seconds: int = LEASE_SECONDS) -> int:
@@ -578,10 +625,12 @@ def fail_abandoned_executions(lease_seconds: int = LEASE_SECONDS) -> int:
     now = timezone.now()
     deadline = now - timedelta(seconds=2 * lease_seconds)
     # Values-list of pks only: the abandoned predicate is re-applied per UPDATE.
-    abandoned_ids = list(
-        OperationExecution.objects.filter(
-            status=OperationExecution.RUNNING, lease_expires_at__lt=deadline
-        ).values_list("pk", flat=True)
+    abandoned_ids = _run_with_lock_retry(
+        lambda: list(
+            OperationExecution.objects.filter(
+                status=OperationExecution.RUNNING, lease_expires_at__lt=deadline
+            ).values_list("pk", flat=True)
+        )
     )
     count = 0
     for execution_id in abandoned_ids:
@@ -602,7 +651,9 @@ class LeaseLost(Exception):
 
 
 def _cancelled(execution) -> bool:
-    return OperationExecution.objects.filter(pk=execution.pk, cancel_requested=True).exists()
+    return _run_with_lock_retry(
+        lambda: OperationExecution.objects.filter(pk=execution.pk, cancel_requested=True).exists()
+    )
 
 
 def _recording_digest(execution) -> str | None:
@@ -645,22 +696,25 @@ def commit_events_owned(execution, owner_key: str, drafts) -> list:
     ownership is invalid — callers must abort without SUCCEEDED rather than
     silently skipping required ledger evidence.
     """
-    with transaction.atomic():
-        row = (
-            OperationExecution.objects.select_for_update()
-            .filter(
-                pk=execution.pk,
-                status=OperationExecution.RUNNING,
-                lease_owner=owner_key,
+    def _commit() -> list:
+        with transaction.atomic():
+            row = (
+                OperationExecution.objects.select_for_update()
+                .filter(
+                    pk=execution.pk,
+                    status=OperationExecution.RUNNING,
+                    lease_owner=owner_key,
+                )
+                .first()
             )
-            .first()
-        )
-        if row is None:
-            raise LeaseLost("This worker does not own a running lease for this execution.")
-        now = timezone.now()
-        if row.lease_expires_at is None or row.lease_expires_at <= now:
-            raise LeaseLost("The lease for this execution has expired.")
-        return ledger.commit_events(execution, drafts)
+            if row is None:
+                raise LeaseLost("This worker does not own a running lease for this execution.")
+            now = timezone.now()
+            if row.lease_expires_at is None or row.lease_expires_at <= now:
+                raise LeaseLost("The lease for this execution has expired.")
+            return ledger.commit_events(execution, drafts)
+
+    return _run_with_lock_retry(_commit)
 
 
 def commit_reference_events_owned(execution, owner_key: str, drafts) -> list:
@@ -758,6 +812,22 @@ class ExecutionLeaseHeartbeat:
                     ):
                         self._lost.set()
                         return
+                except OperationalError as exc:
+                    if _is_sqlite_lock_error(exc) and not self._stop.is_set():
+                        logger.warning(
+                            "Execution lease heartbeat hit transient DB lock for %s (%s): %s",
+                            self.execution_id,
+                            self.owner_key,
+                            exc,
+                        )
+                        continue
+                    logger.exception(
+                        "Execution lease heartbeat failed for %s (%s)",
+                        self.execution_id,
+                        self.owner_key,
+                    )
+                    self._lost.set()
+                    return
                 except Exception:  # noqa: BLE001 - never leave a runaway heartbeat thread
                     logger.exception(
                         "Execution lease heartbeat failed for %s (%s)",
@@ -1097,7 +1167,7 @@ def run_execution(
                 status=OperationExecution.FAILED,
                 error=str(exc) or exc.__class__.__name__,
             )
-        return OperationExecution.objects.get(pk=execution.pk)
+        return _run_with_lock_retry(lambda: OperationExecution.objects.get(pk=execution.pk))
     finally:
         heartbeat.stop()
 
@@ -1791,7 +1861,7 @@ def recover_execution(
                 status=OperationExecution.FAILED,
                 error=str(exc) or exc.__class__.__name__,
             )
-        return OperationExecution.objects.get(pk=execution.pk)
+        return _run_with_lock_retry(lambda: OperationExecution.objects.get(pk=execution.pk))
     finally:
         heartbeat.stop()
 

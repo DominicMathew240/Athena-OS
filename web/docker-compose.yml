@@ -31,7 +31,11 @@ services:
     volumes:
       - athena-data:/data
     healthcheck:
-      disable: true
+      test: ["CMD-SHELL", "python -c \"import django,sys; django.setup(); from django.core.cache import cache; from projects.autolabel.runner import HEARTBEAT_KEY; sys.exit(0 if cache.get(HEARTBEAT_KEY) else 1)\""]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     restart: unless-stopped
   # Trains models from frozen dataset versions (torchvision Faster R-CNN reference backend).
   # Same image as `worker`, so torch==2.9.1 and torchvision==0.24.1 are available.
@@ -46,7 +50,11 @@ services:
     volumes:
       - athena-data:/data
     healthcheck:
-      disable: true
+      test: ["CMD-SHELL", "python -c \"import django,sys; django.setup(); from projects.training.lifecycle import worker_status, WORKER_KEY; sys.exit(0 if worker_status(WORKER_KEY)['online'] else 1)\""]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     restart: unless-stopped
   # Runs images submitted to inference apps through the approved model version.
   inference_worker:
@@ -60,7 +68,11 @@ services:
     volumes:
       - athena-data:/data
     healthcheck:
-      disable: true
+      test: ["CMD-SHELL", "python -c \"import django,sys; django.setup(); from projects.training.lifecycle import worker_status, INFERENCE_WORKER_KEY; sys.exit(0 if worker_status(INFERENCE_WORKER_KEY)['online'] else 1)\""]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     restart: unless-stopped
   # Runs queued operation executions (T19 durable workers). Unlike the workers above it is safe
   # to run more than one: each worker claims jobs through a database lease. For several workers
@@ -76,7 +88,11 @@ services:
     volumes:
       - athena-data:/data
     healthcheck:
-      disable: true
+      test: ["CMD-SHELL", "python manage.py check --database default"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
     restart: unless-stopped
 volumes:
   athena-data:

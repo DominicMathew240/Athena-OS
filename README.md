@@ -228,13 +228,13 @@ Live RTSP config and API: [`docs/guides/live-rtsp.md`](docs/guides/live-rtsp.md)
 
 ```bash
 python -m pip install -r web/requirements.txt numpy
+export DJANGO_DEBUG=1
+export ATHENA_DATA_HOME="${ATHENA_DATA_HOME:-$HOME/.athena-os}"
 python web/manage.py migrate
-DJANGO_DEBUG=1 python web/manage.py runserver 127.0.0.1:8000
+python web/manage.py runserver 127.0.0.1:8000
 ```
 
-Open <http://127.0.0.1:8000> and complete first-run setup. Full self-hosting guide (TLS, workers,
-Docker, S3, live RTSP): [`web/DEPLOYMENT.md`](web/DEPLOYMENT.md). To try the SDK and synthetic pipelines instead:
-[`docs/getting-started.md`](docs/getting-started.md).
+Open <http://127.0.0.1:8000> and complete first-run setup (the first account becomes administrator; or run `python web/manage.py createsuperuser`). Without `DJANGO_DEBUG=1`, the console runs in production mode and requires `DJANGO_SECRET_KEY` and `ATHENA_ALLOWED_HOSTS`. To run background jobs locally, start the required worker(s) in separate terminals (`python web/manage.py train_worker`, `python web/manage.py inference_worker`, and optionally `python web/manage.py autolabel_worker` after `pip install -r web/requirements-autolabel.txt`). Full self-hosting guide (TLS, workers, Docker, S3, live RTSP): [`web/DEPLOYMENT.md`](web/DEPLOYMENT.md). To try the SDK and synthetic pipelines instead: [`docs/getting-started.md`](docs/getting-started.md).
 
 ### What each part is for
 

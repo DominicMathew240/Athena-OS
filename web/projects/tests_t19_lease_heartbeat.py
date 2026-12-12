@@ -26,6 +26,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.storage import default_storage
+from django.db import OperationalError, transaction
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
@@ -274,7 +275,9 @@ class ExecutionLeaseHeartbeatElapsedTests(LeaseHeartbeatFixture):
             time.sleep(stage_sleep)
             # After a stage that outlived the original lease, a healthy heartbeat
             # must have extended lease_expires_at; the reaper must not fail it.
-            row = OperationExecution.objects.get(pk=execution.pk)
+            row = executions._run_with_lock_retry(
+                lambda: OperationExecution.objects.get(pk=execution.pk)
+            )
             self.assertEqual(row.status, OperationExecution.RUNNING)
             self.assertEqual(row.lease_owner, "worker-a")
             self.assertGreater(row.lease_expires_at, timezone.now())
@@ -296,3 +299,117 @@ class ExecutionLeaseHeartbeatElapsedTests(LeaseHeartbeatFixture):
         self.assertEqual(finished.status, OperationExecution.SUCCEEDED, finished.error)
         self.assertEqual(finished.lease_owner, "")
         self.assertIsNone(finished.lease_expires_at)
+
+
+class LeaseLockRetryTests(LeaseHeartbeatFixture):
+    """Bounded transient SQLite lock handling preserves strict lease fencing."""
+
+    def test_beat_retries_transient_sqlite_lock_without_losing_lease(self) -> None:
+        execution = self.enqueue_and_claim("worker-a", lease_seconds=10)
+        real_atomic = transaction.atomic
+        attempts = {"count": 0}
+
+        def flaky_atomic(*args, **kwargs):
+            attempts["count"] += 1
+            if attempts["count"] <= 2:
+                raise OperationalError("database table is locked")
+            return real_atomic(*args, **kwargs)
+
+        with patch.object(executions.transaction, "atomic", side_effect=flaky_atomic):
+            self.assertTrue(executions._beat(execution, "worker-a", 10))
+        self.assertEqual(attempts["count"], 3)
+
+    def test_beat_still_refuses_expired_lease_after_lock_retry(self) -> None:
+        execution = self.enqueue_and_claim("worker-a", lease_seconds=10)
+        past = timezone.now() - timedelta(seconds=1)
+        OperationExecution.objects.filter(pk=execution.pk).update(
+            lease_expires_at=past, heartbeat_at=past
+        )
+        real_atomic = transaction.atomic
+        attempts = {"count": 0}
+
+        def flaky_atomic(*args, **kwargs):
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise OperationalError("database is locked")
+            return real_atomic(*args, **kwargs)
+
+        with patch.object(executions.transaction, "atomic", side_effect=flaky_atomic):
+            self.assertFalse(executions._beat(execution, "worker-a", 10))
+        self.assertEqual(attempts["count"], 2)
+
+    def test_heartbeat_loop_survives_transient_lock_and_stops_on_non_lock_error(self) -> None:
+        execution = self.enqueue_and_claim("worker-a", lease_seconds=10)
+        calls = {"count": 0}
+
+        def flaky_beat(_execution, _owner, _lease_seconds):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                raise OperationalError("database table is locked")
+            return True
+
+        heartbeat = executions.ExecutionLeaseHeartbeat(
+            execution.pk, "worker-a", lease_seconds=10, interval_seconds=0.05
+        )
+        with patch.object(executions, "_beat", side_effect=flaky_beat):
+            heartbeat.start()
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline and calls["count"] < 2:
+                time.sleep(0.02)
+            heartbeat.stop(join_timeout=2.0)
+        self.assertGreaterEqual(calls["count"], 2)
+        self.assertFalse(heartbeat.lost)
+
+        def fatal_beat(_execution, _owner, _lease_seconds):
+            raise OperationalError("no such table: projects_operationexecution")
+
+        heartbeat2 = executions.ExecutionLeaseHeartbeat(
+            execution.pk, "worker-a", lease_seconds=10, interval_seconds=0.05
+        )
+        with patch.object(executions, "_beat", side_effect=fatal_beat):
+            heartbeat2.start()
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline and not heartbeat2.lost:
+                time.sleep(0.02)
+            heartbeat2.stop(join_timeout=2.0)
+        self.assertTrue(heartbeat2.lost)
+
+    def test_checkpoint_and_finish_retry_transient_sqlite_lock(self) -> None:
+        execution = self.enqueue_and_claim("worker-a", lease_seconds=10)
+        real_atomic = transaction.atomic
+        attempts = {"count": 0}
+
+        def flaky_atomic(*args, **kwargs):
+            attempts["count"] += 1
+            if attempts["count"] <= 2:
+                raise OperationalError("database table is locked")
+            return real_atomic(*args, **kwargs)
+
+        with patch.object(executions.transaction, "atomic", side_effect=flaky_atomic):
+            self.assertTrue(
+                executions.checkpoint_progress(
+                    execution,
+                    "worker-a",
+                    executions.STAGE_RECORDING_VERIFIED,
+                    effects={"recording_sha256": execution.recording_sha256},
+                )
+            )
+        self.assertEqual(attempts["count"], 3)
+        self.assertTrue(
+            executions._finish_owned(
+                execution, "worker-a", status=OperationExecution.SUCCEEDED, result={"ok": True}
+            )
+        )
+        refreshed = OperationExecution.objects.get(pk=execution.pk)
+        self.assertEqual(refreshed.status, OperationExecution.SUCCEEDED)
+
+    def test_non_lock_operational_error_propagates_immediately(self) -> None:
+        calls = {"count": 0}
+
+        def broken():
+            calls["count"] += 1
+            raise OperationalError("no such table: missing")
+
+        with self.assertRaises(OperationalError):
+            executions._run_with_lock_retry(broken, max_attempts=5, base_delay=0.001)
+        self.assertEqual(calls["count"], 1)
