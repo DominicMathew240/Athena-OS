@@ -64,6 +64,21 @@ class DetectorDiscoveryPageTests(TestCase):
         self.assertIn("describe the camera and numerical sources and their interfaces separately", script)
         self.assertIn("identify the source interface or transport", script)
         self.assertNotIn("Finalizing creates an immutable specification revision only. It does not create a project", html)
+        self.assertIn('id="discovery-advanced"', html)
+        self.assertIn('id="outcome-templates"', html)
+        self.assertIn('name="project_recipe"', html)
+        self.assertIn('id="revise-draft"', html)
+
+    def test_home_create_tool_and_documents_fields_recipe_alignment(self):
+        user = get_user_model().objects.create_user(username="home-ux-user", password="unused")
+        self.client.force_login(user)
+        html = self.client.get(reverse("home")).content.decode()
+        self.assertIn('data-testid="home-create-tool-link"', html)
+        self.assertIn('data-testid="nav-create-tool-link"', html)
+        self.assertIn('data-testid="home-resume-card"', html)
+        home_js = (Path(__file__).parent / "static" / "projects" / "home.js").read_text()
+        self.assertIn('recipeKey: "document-fields"', home_js)
+        self.assertIn('href: "/detectors?recipe=fields"', home_js)
 
 
 class DetectorDiscoveryPersistenceTests(TestCase):
@@ -95,6 +110,75 @@ class DetectorDiscoveryPersistenceTests(TestCase):
             json.dumps({"revision": 1, "action": "save", "payload": payload}), content_type="application/json",
         )
         self.assertEqual(stale.status_code, 409)
+
+    def test_finalize_binds_recipe_and_revise_creates_new_draft_safely(self):
+        payload = {
+            "schema_version": "1.0", "pack": {"id": "custom", "version": "1"},
+            "persona": {"role": "operator", "decision_goal": "Read handwritten meter tags", "kpi": None},
+            "assets": [{"id": "a1", "type": "meter", "failure_modes": []}],
+            "sources": [], "processing": [], "outputs": [],
+        }
+        created = self.client.post(
+            reverse("detector-discovery-drafts"),
+            json.dumps({"payload": payload}),
+            content_type="application/json",
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        draft_id = created.json()["draft"]["id"]
+
+        # Revising an unfinalized draft is rejected with 409.
+        premature = self.client.post(
+            reverse("detector-discovery-draft", args=[draft_id]),
+            json.dumps({"revision": 1, "action": "revise"}),
+            content_type="application/json",
+        )
+        self.assertEqual(premature.status_code, 409)
+
+        finalized = self.client.post(
+            reverse("detector-discovery-draft", args=[draft_id]),
+            json.dumps({
+                "revision": 1,
+                "action": "finalize",
+                "payload": {**payload, "review": {"confirmed_by_user": True}},
+                "project": {
+                    "name": "Meter tag OCR",
+                    "modality": "image",
+                    "task": "Read handwritten tags",
+                    "labels": ["meter_id"],
+                    "recipe": "handwriting-ocr",
+                },
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(finalized.status_code, 201, finalized.content)
+        self.assertEqual(finalized.json()["project"]["recipe"], "handwriting-ocr")
+
+        # Stale revision on revise is rejected with 409.
+        stale = self.client.post(
+            reverse("detector-discovery-draft", args=[draft_id]),
+            json.dumps({"revision": 1, "action": "revise"}),
+            content_type="application/json",
+        )
+        self.assertEqual(stale.status_code, 409)
+
+        revised = self.client.post(
+            reverse("detector-discovery-draft", args=[draft_id]),
+            json.dumps({"revision": 2, "action": "revise"}),
+            content_type="application/json",
+        )
+        self.assertEqual(revised.status_code, 201, revised.content)
+        body = revised.json()
+        self.assertNotEqual(body["draft"]["id"], draft_id)
+        self.assertEqual(body["draft"]["status"], DetectorSpecificationDraft.EDITING)
+        self.assertFalse(body["draft"]["payload"]["review"]["confirmed_by_user"])
+        self.assertEqual(body["draft"]["payload"]["extensions"]["revised_from_draft_id"], draft_id)
+        self.assertEqual(body["draft"]["payload"]["extensions"]["revised_from_revision"], 2)
+        self.assertEqual(body["revised_from"]["draft_id"], draft_id)
+        # Original finalized draft and immutable revision remain untouched.
+        original = DetectorSpecificationDraft.objects.get(pk=draft_id)
+        self.assertEqual(original.status, DetectorSpecificationDraft.FINALIZED)
+        self.assertEqual(original.revision, 2)
+        self.assertEqual(DetectorSpecificationRevision.objects.filter(draft_id=draft_id).count(), 1)
 
     def test_save_and_resume_preserves_project_setup_details(self):
         url = reverse("detector-discovery-drafts")

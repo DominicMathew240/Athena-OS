@@ -34,7 +34,26 @@
   const jsonMetaEl = document.getElementById('jsonmeta');
   const reviewSummaryEl = document.getElementById('review-summary');
   const openProjectLink = document.getElementById('open-project-link');
+  const reviseBtn = document.getElementById('revise-draft');
+  const reviseHelp = document.getElementById('revise-help');
+  const finalizedBar = document.getElementById('finalized-resume-bar');
+  const finalizedText = document.getElementById('finalized-resume-text');
+  const finalizedProjectLink = document.getElementById('finalized-project-link');
+  const reviseLatestBtn = document.getElementById('revise-latest-draft');
+  const templateNoteEl = document.getElementById('template-capability-note');
+  const projectRecipeEl = document.getElementById('project-recipe');
   const previewModel = document.querySelector('[name="preview_model"]');
+
+  const RECIPE_MODALITIES = {
+    'vision-detection': 'image',
+    'handwriting-ocr': 'image',
+    'audio-classification': 'audio',
+    'tabular-prediction': 'table',
+    'text-classification': 'text',
+    'document-fields': 'text',
+    'signal-classification': 'time_series',
+  };
+  let recipesByKey = new Map();
 
   const ASSETS = [
     ['lift', 'Lifts & escalators', 1],
@@ -245,6 +264,9 @@
     simPayload: null,
     simFetchError: null,
     simSeed: 'demo',
+    recipe: '',
+    preset: '',
+    finalizedDraft: null,
   };
 
   let step = 0;
@@ -798,8 +820,37 @@
       sim: S.sim,
       source_choice: sourceChoiceId,
       connector_plan: connectorPlan,
+      recipe: compatibleRecipe(),
     };
     return payload;
+  }
+
+  function recipeModality(key) {
+    const server = recipesByKey.get(key);
+    return server ? server.modality : (RECIPE_MODALITIES[key] || '');
+  }
+
+  function compatibleRecipe() {
+    const f = form.elements;
+    const key = (f.project_recipe ? f.project_recipe.value : S.recipe) || '';
+    if (!key) return '';
+    return recipeModality(key) === f.project_modality.value ? key : '';
+  }
+
+  function syncRecipeOptions() {
+    const f = form.elements;
+    if (!f.project_recipe) return;
+    const mod = f.project_modality.value;
+    let current = f.project_recipe.value || S.recipe || '';
+    [...f.project_recipe.options].forEach((opt) => {
+      if (!opt.value) { opt.hidden = false; opt.disabled = false; return; }
+      const matches = recipeModality(opt.value) === mod;
+      opt.hidden = !matches;
+      opt.disabled = !matches;
+    });
+    if (current && recipeModality(current) !== mod) current = '';
+    f.project_recipe.value = current;
+    S.recipe = current;
   }
 
   function collectProject() {
@@ -810,6 +861,7 @@
       custom_modality: f.project_custom_modality.value,
       task: f.project_task.value,
       labels: f.project_labels.value.split(',').map((label) => label.trim()).filter(Boolean),
+      recipe: compatibleRecipe(),
     };
   }
 
@@ -845,6 +897,7 @@
       project_custom_modality: project.custom_modality,
       project_task: project.task,
       project_labels: Array.isArray(project.labels) ? project.labels.join(', ') : project.labels,
+      project_recipe: project.recipe || ext.recipe || '',
     })) {
       if (value !== undefined && value !== null && f[key]) {
         if (key === 'protocol' && !Array.from(f.protocol.options).some((option) => option.value === value)) {
@@ -855,6 +908,8 @@
         }
       }
     }
+    S.recipe = compatibleRecipe();
+    syncRecipeOptions();
     if (ext.preview_model && previewModel) previewModel.value = ext.preview_model;
     if (Array.isArray(ext.selected_assets)) S.assets = new Set(ext.selected_assets);
     if (Array.isArray(ext.selected_modes)) S.modes = new Set(ext.selected_modes);
@@ -884,6 +939,8 @@
       else if (proto === 'custom' || proto === 'LoRaWAN' || proto === 'BLE') resumeId = 'other';
       else if (proto && proto !== 'unknown') resumeId = 'other';
     }
+    S.recipe = project.recipe || ext.recipe || (f.project_recipe ? f.project_recipe.value : '');
+    syncRecipeOptions();
     applySourceChoice(resumeId, { render: false });
     show();
     refreshSimulation();
@@ -894,8 +951,35 @@
     if (data !== undefined) options.body = JSON.stringify(data);
     const r = await fetch(url, options);
     const j = await r.json();
-    if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
+    if (!r.ok) {
+      const err = new Error(j.error || `Request failed (${r.status})`);
+      err.status = r.status;
+      throw err;
+    }
     return j;
+  }
+
+  function showFinalizedControls(finalized) {
+    S.finalizedDraft = finalized;
+    if (reviseBtn) reviseBtn.hidden = !finalized;
+    if (reviseHelp) reviseHelp.hidden = !finalized;
+  }
+
+  async function reviseDraft(targetId, targetRevision) {
+    if (!targetId) return;
+    try {
+      const out = await request(`${api}/${targetId}`, 'POST', { revision: targetRevision, action: 'revise' });
+      draftId = out.draft.id;
+      revision = out.draft.revision;
+      payload = out.draft.payload;
+      showFinalizedControls(null);
+      if (finalizedBar) finalizedBar.hidden = true;
+      if (openProjectLink) openProjectLink.hidden = true;
+      hydrate(payload, out.draft.project_details || {});
+      say('Started a new editable draft from your finalized specification. Existing projects and approved models were not changed.');
+    } catch (e) {
+      say(e.message);
+    }
   }
 
   async function save(action = 'save') {
@@ -921,11 +1005,16 @@
           openProjectLink.href = `/detectors#project=${out.project.id}`;
           openProjectLink.hidden = false;
         }
+        showFinalizedControls({ id: draftId, revision });
       } else {
         say('Draft saved. You can resume it from your saved drafts.');
       }
     } catch (e) {
-      say(e.message);
+      if (e && e.status === 409) {
+        say(`${e.message} Reload the page to fetch the latest revision, or revise a finalized plan into a new draft.`);
+      } else {
+        say(e.message);
+      }
     }
   }
 

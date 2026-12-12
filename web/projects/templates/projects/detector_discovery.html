@@ -9,19 +9,12 @@
 <div class="dd-root text-a-text">
   <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
     <div>
-      <div class="a-crumbs"><a href="{% url 'dashboard' %}">Custom detectors</a><span aria-hidden="true">/</span><span>Discovery</span></div>
-      <p class="font-mono text-xs font-bold uppercase tracking-[0.12em] text-a-accent">Create custom detector · Planning draft</p>
-      <h1 class="mt-1 font-display text-2xl font-extrabold tracking-tight text-a-text sm:text-3xl">Detector discovery to HUD</h1>
+      <div class="a-crumbs"><a href="{% url 'dashboard' %}">My tools</a><span aria-hidden="true">/</span><span>Create a tool</span></div>
+      <p class="font-mono text-xs font-bold uppercase tracking-[0.12em] text-a-accent">Create a tool · Planning draft</p>
+      <h1 class="mt-1 font-display text-2xl font-extrabold tracking-tight text-a-text sm:text-3xl">What should Athena help you check?</h1>
     </div>
     <div class="flex flex-wrap items-center gap-2 text-xs">
       <span id="quick-model-label" class="rounded-full border border-a-line bg-a-surface px-3 py-1.5 font-mono text-a-muted">Claude Sonnet 5.5 · simulated, not called</span>
-      <label class="inline-flex max-w-full items-center">
-        <span class="a-sr">Preview model</span>
-        <select name="preview_model" aria-label="Preview model" class="max-w-full rounded-full border border-a-line bg-a-surface px-3 py-1 text-base text-a-text">
-          <option value="claude">Claude Sonnet 5.5 · simulated</option>
-          <option value="none">No model · layout only</option>
-        </select>
-      </label>
       <button type="button" id="example" class="rounded-full border border-a-line bg-a-surface px-3 py-1.5 text-sm font-semibold text-a-text hover:bg-a-s2">Load O&amp;M example</button>
       <button type="button" data-theme-toggle class="rounded-full border border-a-line bg-a-surface px-3 py-1.5 text-sm font-semibold text-a-text hover:bg-a-s2" aria-pressed="false">Theme</button>
     </div>
@@ -32,23 +25,43 @@
     <button type="button" data-step="1" class="dd-step-btn text-sm"><span class="font-mono text-xs">02</span> Asset &amp; failure</button>
     <button type="button" data-step="2" class="dd-step-btn text-sm"><span class="font-mono text-xs">03</span> Environment &amp; sensors</button>
     <button type="button" data-step="3" class="dd-step-btn text-sm"><span class="font-mono text-xs">04</span> Data in / out</button>
-    <button type="button" data-step="4" class="dd-step-btn text-sm"><span class="font-mono text-xs">05</span> Generate HUD</button>
+    <button type="button" data-step="4" class="dd-step-btn text-sm"><span class="font-mono text-xs">05</span> Create tool</button>
   </nav>
 
   <p id="message" class="mb-3 min-h-[1.5rem] text-sm font-medium text-a-muted" role="status" aria-live="polite"></p>
+  <div id="finalized-resume-bar" hidden class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-a-line bg-a-surface p-3 text-sm">
+    <p id="finalized-resume-text" class="text-a-text"></p>
+    <div class="flex flex-wrap items-center gap-2">
+      <a id="finalized-project-link" href="#" hidden class="rounded-full border border-a-line bg-a-bg px-3 py-1.5 text-xs font-semibold text-a-text hover:bg-a-s2">Open linked project</a>
+      <button type="button" id="revise-latest-draft" class="rounded-full border border-a-accent bg-a-accent-soft px-3 py-1.5 text-xs font-semibold text-a-accent">Revise into new draft</button>
+    </div>
+  </div>
 
   <div class="grid gap-3 lg:grid-cols-[1fr_1.15fr]">
     <section class="min-w-0 rounded-2xl border border-a-line bg-a-surface p-4 shadow-sm">
       <form id="wizard" aria-label="Custom detector planning wizard">
         <fieldset data-panel="0" class="space-y-3">
-          <legend class="font-mono text-xs font-semibold uppercase tracking-wider text-a-accent">1 · Role &amp; goal</legend>
-          <h2 class="font-display text-lg font-bold text-a-text">Who are you, and what decision should this detector help with?</h2>
-          <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Try a starting example">
-            <span class="font-mono text-xs uppercase tracking-wider text-a-muted">Quick starters:</span>
-            <button type="button" class="dd-chip" data-preset="visual">Inspect images or video</button>
-            <button type="button" class="dd-chip" data-preset="telemetry">Watch sensor readings</button>
-            <button type="button" class="dd-chip" data-preset="unknown">Help me decide</button>
+          <legend class="font-mono text-xs font-semibold uppercase tracking-wider text-a-accent">1 · Outcome &amp; goal</legend>
+          <h2 class="font-display text-lg font-bold text-a-text">Start from a template, or describe what you want to check</h2>
+          <div id="outcome-templates" class="grid gap-2 sm:grid-cols-2" role="group" aria-label="Outcome templates">
+            <button type="button" class="dd-chip text-left" data-preset="visual" data-template-id="vision-objects">
+              <span class="block font-semibold">Find objects or defects in pictures</span>
+              <span class="block text-xs text-a-muted">Available now · photos, boxes, check screen</span>
+            </button>
+            <button type="button" class="dd-chip text-left" data-preset="ocr" data-template-id="handwriting-ocr">
+              <span class="block font-semibold">Read handwriting in pictures</span>
+              <span class="block text-xs text-a-muted">Available now · forms &amp; line crops</span>
+            </button>
+            <button type="button" class="dd-chip text-left" data-preset="telemetry" data-template-id="sensor-signals">
+              <span class="block font-semibold">Watch sensor readings</span>
+              <span class="block text-xs text-a-muted">Planning only · source setup needed</span>
+            </button>
+            <button type="button" class="dd-chip text-left" data-preset="unknown" data-template-id="unknown">
+              <span class="block font-semibold">Help me decide</span>
+              <span class="block text-xs text-a-muted">Save a draft without technical choices</span>
+            </button>
           </div>
+          <p id="template-capability-note" class="rounded-xl border border-a-line bg-a-s2 p-2.5 text-xs text-a-muted">Pick an image template for the full Teach -> Test -> Use check screen path. Sensor templates save a planning draft only until live connectors are configured.</p>
           <label class="block text-sm font-semibold text-a-text">Your role
             <input name="role" maxlength="160" placeholder="e.g. O&amp;M Supervisor" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
           </label>
@@ -232,6 +245,18 @@
             <label class="block text-sm font-semibold text-a-text" data-custom-modality hidden>Custom data type name
               <input name="project_custom_modality" maxlength="80" placeholder="e.g. Multi-sensor plant telemetry" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
             </label>
+            <label class="block text-sm font-semibold text-a-text">Training workflow (recipe)
+              <select name="project_recipe" id="project-recipe" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
+                <option value="">Default for data type</option>
+                <option value="vision-detection">Recognize objects in pictures (vision-detection)</option>
+                <option value="handwriting-ocr">Read handwriting (handwriting-ocr)</option>
+                <option value="audio-classification">Recognize sounds or faults (audio-classification)</option>
+                <option value="tabular-prediction">Predict from spreadsheet (tabular-prediction)</option>
+                <option value="text-classification">Sort text (text-classification)</option>
+                <option value="document-fields">Check document fields (document-fields)</option>
+                <option value="signal-classification">Tell signal patterns apart (signal-classification)</option>
+              </select>
+            </label>
             <label class="block text-sm font-semibold text-a-text">What should the detector do?
               <input name="project_task" maxlength="120" placeholder="e.g. Flag abnormal sensor readings" class="mt-1 w-full rounded-xl border border-a-line bg-a-bg p-3 text-base font-normal text-a-text outline-none focus:border-a-accent">
             </label>
@@ -243,7 +268,9 @@
           <div class="flex flex-wrap items-center gap-3">
             <button type="button" id="finalize" class="rounded-full bg-a-accent px-5 py-2.5 text-sm font-bold text-a-on-accent hover:opacity-95">Review and create project</button>
             <a id="open-project-link" href="#" hidden class="rounded-full border border-a-accent bg-a-accent-soft px-4 py-2 text-sm font-semibold text-a-accent">Open created project</a>
+            <button type="button" id="revise-draft" hidden class="rounded-full border border-a-line bg-a-surface px-4 py-2 text-sm font-semibold text-a-text hover:bg-a-s2">Revise into new draft</button>
           </div>
+          <p id="revise-help" hidden class="text-xs text-a-muted">Revising opens a new editable draft and leaves the created project and any approved models untouched.</p>
         </fieldset>
 
         <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-a-line pt-3">
@@ -280,29 +307,41 @@
     </section>
   </div>
 
-  <div class="mt-3 grid gap-3 lg:grid-cols-[1.4fr_1fr]">
-    <section class="min-w-0 rounded-2xl border border-a-line bg-a-surface p-4 shadow-sm">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="font-display text-base font-bold text-a-text">Protocol wiring preview</h2>
-        <span class="font-mono text-xs uppercase tracking-wider text-a-muted">Input / Processing / Output · click a node</span>
-      </div>
-      <div id="wiring" class="mt-3"></div>
-      <div class="mt-3 grid gap-2 text-xs text-a-muted sm:grid-cols-3" aria-label="Planning data flow summary">
-        <div class="rounded-lg border border-a-line bg-a-bg p-2"><strong class="block font-mono uppercase tracking-wider text-a-text">Input</strong><p id="wire-in" class="mt-0.5">Unknown · planned</p></div>
-        <div class="rounded-lg border border-a-line bg-a-bg p-2"><strong class="block font-mono uppercase tracking-wider text-a-text">Processing</strong><p id="wire-process" class="mt-0.5">Human-reviewed detector · planned</p></div>
-        <div class="rounded-lg border border-a-line bg-a-bg p-2"><strong class="block font-mono uppercase tracking-wider text-a-text">Output</strong><p id="wire-out" class="mt-0.5">Unknown · planned</p></div>
-      </div>
-      <div id="detail" class="mt-3 rounded-xl border border-a-line bg-a-s2 p-3 text-sm text-a-muted">Select a node to see port, rate, data schema and adapter config.</div>
-    </section>
+  <details id="discovery-advanced" class="mt-3 rounded-2xl border border-a-line bg-a-surface p-4 shadow-sm">
+    <summary class="cursor-pointer font-display text-sm font-bold text-a-text">Advanced: protocol wiring, preview model and System Context JSON</summary>
+    <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+      <label class="inline-flex max-w-full items-center gap-2">
+        <span class="font-semibold text-a-text">Preview model</span>
+        <select name="preview_model" aria-label="Preview model" class="max-w-full rounded-full border border-a-line bg-a-bg px-3 py-1 text-base text-a-text">
+          <option value="claude">Claude Sonnet 5.5 · simulated</option>
+          <option value="none">No model · layout only</option>
+        </select>
+      </label>
+    </div>
+    <div class="mt-3 grid gap-3 lg:grid-cols-[1.4fr_1fr]">
+      <section class="min-w-0 rounded-2xl border border-a-line bg-a-bg p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-display text-base font-bold text-a-text">Protocol wiring preview</h2>
+          <span class="font-mono text-xs uppercase tracking-wider text-a-muted">Input / Processing / Output · click a node</span>
+        </div>
+        <div id="wiring" class="mt-3"></div>
+        <div class="mt-3 grid gap-2 text-xs text-a-muted sm:grid-cols-3" aria-label="Planning data flow summary">
+          <div class="rounded-lg border border-a-line bg-a-surface p-2"><strong class="block font-mono uppercase tracking-wider text-a-text">Input</strong><p id="wire-in" class="mt-0.5">Unknown · planned</p></div>
+          <div class="rounded-lg border border-a-line bg-a-surface p-2"><strong class="block font-mono uppercase tracking-wider text-a-text">Processing</strong><p id="wire-process" class="mt-0.5">Human-reviewed detector · planned</p></div>
+          <div class="rounded-lg border border-a-line bg-a-surface p-2"><strong class="block font-mono uppercase tracking-wider text-a-text">Output</strong><p id="wire-out" class="mt-0.5">Unknown · planned</p></div>
+        </div>
+        <div id="detail" class="mt-3 rounded-xl border border-a-line bg-a-s2 p-3 text-sm text-a-muted">Select a node to see port, rate, data schema and adapter config.</div>
+      </section>
 
-    <section class="min-w-0 rounded-2xl border border-a-line bg-a-surface p-4 shadow-sm">
-      <div class="flex items-center justify-between gap-2">
-        <h2 class="font-display text-base font-bold text-a-text">System Context JSON</h2>
-        <span id="jsonmeta" class="font-mono text-xs text-a-muted"></span>
-      </div>
-      <pre id="json" class="json mt-2 max-h-96 overflow-auto rounded-xl bg-a-s2 p-3 font-mono text-xs leading-relaxed text-a-text"></pre>
-    </section>
-  </div>
+      <section class="min-w-0 rounded-2xl border border-a-line bg-a-bg p-4">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="font-display text-base font-bold text-a-text">System Context JSON</h2>
+          <span id="jsonmeta" class="font-mono text-xs text-a-muted"></span>
+        </div>
+        <pre id="json" class="json mt-2 max-h-96 overflow-auto rounded-xl bg-a-s2 p-3 font-mono text-xs leading-relaxed text-a-text"></pre>
+      </section>
+    </div>
+  </details>
 
   <p class="mt-3 text-xs text-a-muted">Planning only. Selecting MQTT, an API, or a screen suggestion does not connect equipment. Scene values are simulated examples, not measurements, predictions, or operational outcomes. Nothing trains a model or sends actions from this page.</p>
 </div>

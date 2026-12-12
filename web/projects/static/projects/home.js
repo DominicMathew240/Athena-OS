@@ -81,7 +81,8 @@
       data: "CSV (or XLSX where supported) document tables + field definitions",
       quality: "Per-field accuracy on a later table version, unclear cells excluded",
       steps: "Choose a goal · Upload a table · Define fields · Compare versions · Check per-field accuracy · Use and improve",
-      href: "/detectors?recipe=documents"
+      recipeKey: "document-fields",
+      href: "/detectors?recipe=fields"
     },
     movements: {
       status: "Wave 3 roadmap (coming soon)",
@@ -153,6 +154,59 @@
           selectOutcome(tabs[next].dataset.outcome, true);
         }
       });
+    });
+
+    const OUTCOME_RECIPES = {
+      vision: "vision-detection",
+      audio: "audio-classification",
+      ocr: "handwriting-ocr",
+      documents: "document-fields",
+      spreadsheets: "tabular-prediction",
+      signals: "signal-classification"
+    };
+    api("/api/recipes").then(body => {
+      const byKey = new Map((body.recipes || []).map(r => [r.key, r]));
+      Object.entries(OUTCOME_RECIPES).forEach(([outcomeKey, recipeKey]) => {
+        const recipe = byKey.get(recipeKey);
+        const entry = HOME_OUTCOMES[outcomeKey];
+        if (!recipe || !entry) return;
+        entry.status = recipe.available
+          ? "Available now in custom projects"
+          : (recipe.unavailable_reason || "Coming soon");
+      });
+      const activeTab = tabs.find(t => t.getAttribute("aria-selected") === "true");
+      if (activeTab) selectOutcome(activeTab.dataset.outcome, false);
+    }).catch(() => {});
+  }
+
+  const resumeCard = document.getElementById("home-resume-card");
+  if (resumeCard) {
+    const resumeTitle = document.getElementById("home-resume-title");
+    const resumeDetail = document.getElementById("home-resume-detail");
+    const resumeLink = document.getElementById("home-resume-link");
+    Promise.allSettled([api("/api/detector-discovery/drafts"), api("/api/projects")]).then(([draftRes, projRes]) => {
+      const drafts = draftRes.status === "fulfilled" ? (draftRes.value.drafts || []) : [];
+      const editing = drafts.find(d => d.status === "editing");
+      const projects = projRes.status === "fulfilled" ? (projRes.value.projects || []) : [];
+      if (editing) {
+        const name = (editing.project_details && editing.project_details.name)
+          || (editing.payload && editing.payload.persona && editing.payload.persona.decision_goal)
+          || "Unfinished tool draft";
+        resumeTitle.textContent = `Resume draft: ${name}`;
+        resumeDetail.textContent = "Pick up your saved setup draft or link it to a project.";
+        resumeLink.href = "/detectors/discover";
+        resumeLink.textContent = "Resume draft";
+        resumeCard.hidden = false;
+        return;
+      }
+      if (projects.length) {
+        const latest = projects[0];
+        resumeTitle.textContent = `Resume tool: ${latest.name}`;
+        resumeDetail.textContent = `${latest.task || "Custom tool"} · ${latest.image_count || 0} examples added.`;
+        resumeLink.href = `/detectors#project=${encodeURIComponent(latest.id)}`;
+        resumeLink.textContent = "Open tool";
+        resumeCard.hidden = false;
+      }
     });
   }
 })();

@@ -33,13 +33,14 @@ def _body(request):
 
 def _serialize(draft):
     return {"id": str(draft.pk), "payload": draft.payload, "project_details": draft.project_details,
+            "project_id": str(draft.project_id) if draft.project_id else None,
             "revision": draft.revision, "status": draft.status, "updated_at": draft.updated_at.isoformat()}
 
 
 @access()
 @require_http_methods(["GET"])
 def detector_discovery_page(request):
-    return TemplateResponse(request, "projects/detector_discovery.html", {"nav": "detectors"})
+    return TemplateResponse(request, "projects/detector_discovery.html", {"nav": "discover"})
 
 
 @access(GET=VIEW, POST=LABEL)
@@ -76,8 +77,46 @@ def detector_discovery_draft(request, draft_id):
         action = data.get("action", "save")
         if not isinstance(expected, int) or isinstance(expected, bool):
             return _error("A numeric draft revision is required.")
-        if action not in {"save", "finalize"}:
-            return _error("Action must be save or finalize.")
+        if action not in {"save", "finalize", "revise"}:
+            return _error("Action must be save, finalize, or revise.")
+    except ValueError as exc:
+        return _error(str(exc))
+
+    if action == "revise":
+        from copy import deepcopy
+
+        with transaction.atomic():
+            locked = DetectorSpecificationDraft.objects.select_for_update().filter(
+                pk=draft.pk, created_by=request.user
+            ).first()
+            if locked is None:
+                return _error("Draft not found.", 404)
+            if locked.revision != expected:
+                return _error("Draft changed; reload before revising.", 409)
+            if locked.status != DetectorSpecificationDraft.FINALIZED:
+                return _error("Only a finalized specification can be revised into a new draft.", 409)
+            next_payload = deepcopy(locked.payload if isinstance(locked.payload, dict) else {})
+            next_payload["review"] = {"confirmed_by_user": False}
+            ext = dict(next_payload.get("extensions") or {})
+            ext["revised_from_draft_id"] = str(locked.pk)
+            ext["revised_from_revision"] = locked.revision
+            next_payload["extensions"] = ext
+            next_payload = validate_discovery_payload(next_payload, final=False)
+            new_draft = DetectorSpecificationDraft.objects.create(
+                created_by=request.user,
+                payload=next_payload,
+                project_details=deepcopy(locked.project_details if isinstance(locked.project_details, dict) else {}),
+            )
+        return JsonResponse({
+            "draft": _serialize(new_draft),
+            "revised_from": {
+                "draft_id": str(locked.pk),
+                "revision": locked.revision,
+                "project_id": str(locked.project_id) if locked.project_id else None,
+            },
+        }, status=201)
+
+    try:
         payload = validate_discovery_payload(data.get("payload", {}), final=(action == "finalize"))
         project_details = data.get("project", draft.project_details)
         if not isinstance(project_details, dict):
@@ -130,7 +169,7 @@ def detector_discovery_draft(request, draft_id):
     result = {"draft": _serialize(locked),
               "finalized_revision": locked.revision if action == "finalize" else None}
     if project is not None:
-        result["project"] = {"id": str(project.pk), "name": project.name, "modality": project.modality}
+        result["project"] = {"id": str(project.pk), "name": project.name, "modality": project.modality, "recipe": project.recipe}
     return JsonResponse(result, status=201 if project is not None else 200)
 
 

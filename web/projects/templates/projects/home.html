@@ -3,10 +3,11 @@
 {% block content %}
 <header class="a-pagehead">
   <div>
-    <p class="a-eyebrow" data-testid="home-greeting"><b class="a-status-dot" aria-hidden="true"></b> <span id="greeting">Welcome back</span>, {{ request.user.get_username }}</p>
+    <p class="a-eyebrow" data-testid="home-greeting"><b class="a-status-dot" aria-hidden="true"></b> <span><span id="greeting">Welcome back</span>, {{ request.user.get_username }}</span></p>
     <h1 class="a-h1">What do you want to check today?</h1>
   </div>
   <div class="a-pagehead-actions">
+    <a class="a-btn a-btn--primary" href="{% url 'detector-discovery' %}" data-testid="home-create-tool-link">{% icon "plus" 18 %}Create a tool</a>
     <a class="a-btn" href="{% url 'operations-page' %}">People counting drafts</a>
     <a class="a-btn" href="{% url 'docs-page' %}" data-testid="home-docs-link">{% icon "book" 18 %}Step-by-step guide</a>
     <a class="a-btn" href="{% url 'inspections-page' %}" data-testid="home-all-inspections-link">{% icon "list" 18 %}All inspections</a>
@@ -52,6 +53,18 @@
 <div class="a-note" role="note" data-testid="photo-inspection-limits">
   <p>Photo inspections explain what is visible in the pictures; they are not live monitoring or a complete count of arrivals and departures. Videos are sampled into six still frames, so movement between frames can be missed. Training a custom detector is a separate advanced workflow.</p>
 </div>
+
+<section class="a-card home-resume" id="home-resume-card" data-testid="home-resume-card" aria-labelledby="home-resume-title" hidden>
+  <div class="home-resume-copy">
+    <p class="a-eyebrow" id="home-resume-kicker">Continue where you left off</p>
+    <h2 class="a-h3" id="home-resume-title">Resume your tool</h2>
+    <p class="a-help" id="home-resume-detail"></p>
+  </div>
+  <div class="a-row">
+    <a class="a-btn a-btn--primary" id="home-resume-link" href="{% url 'dashboard' %}" data-testid="home-resume-link">Resume</a>
+    <a class="a-btn" href="{% url 'dashboard' %}" data-testid="home-my-tools-link">My tools</a>
+  </div>
+</section>
 
 <section class="section" aria-labelledby="tpl-heading">
   {% include "projects/components/_section_head.html" with eyebrow_num="02" eyebrow="Or start from a ready-made check" title="Ready-made inspections" heading_id="tpl-heading" link_url="/inspect/new" link_label="Start a new inspection" link_testid="home-see-all-templates" %}

@@ -2425,6 +2425,7 @@ await step("custom detector wizard: save, resume hydrated project details, and h
   await page.locator('[data-preset="visual"]').click();
   expect(await page.locator('[name="decision_goal"]').inputValue() === "Find visible defects in inspection images or video" && await page.locator('#quick-hud-title-value').innerText() === "Visual inspection review", "one-click visual starter fills the planning defaults and HUD preview");
   expect(await page.locator('#quick-model-label').innerText() === "Claude Sonnet 5.5 · simulated, not called" && /does not call any model/.test(await page.locator('.quick-hud').innerText()), "Claude HUD preview is explicit and local-only");
+  await page.locator('#discovery-advanced summary').click();
   await page.locator('[name="preview_model"]').selectOption("none");
   expect(await page.locator('#quick-model-label').innerText() === "No model · layout only", "model selection updates HUD labeling without implying inference");
   await page.locator('[name="preview_model"]').selectOption("claude");
@@ -2432,13 +2433,14 @@ await step("custom detector wizard: save, resume hydrated project details, and h
   await page.locator('[name="industry"]').selectOption("building_operations");
   await page.locator('[name="decision_goal"]').fill("Prioritize visible leak inspection");
   await page.locator('[data-step="1"]').click();
-  await page.locator('[name="asset_type"]').fill("Pump");
+  await page.locator('[name="free_assets"]').fill("Pump");
   await page.locator('[name="observable"]').fill("Visible moisture around seal");
   await page.locator('[data-step="2"]').click();
   await page.locator('[name="conditions"]').fill("Indoor mechanical room");
   await page.locator('[name="source"]').fill("Technician-captured video");
   await page.locator('[name="sampling"]').fill("Weekly walk-through");
   await page.locator('[data-step="3"]').click();
+  await page.locator('#tech-protocol-panel summary').click();
   await page.locator('[name="protocol"]').selectOption("custom");
   await page.locator('[name="protocol_custom"]').fill("Uploaded video; no connector");
   await page.locator('[name="output"]').fill("Human-reviewed inspection queue");
@@ -2450,10 +2452,10 @@ await step("custom detector wizard: save, resume hydrated project details, and h
   await page.locator('[name="project_task"]').fill("Identify visible pump leaks");
   await page.locator('[name="project_labels"]').fill("leak, seal wear");
   await page.locator('#save').click();
-  await page.waitForFunction(() => document.querySelector('#message')?.textContent === "Draft saved.", null, { timeout: 15000 });
+  await page.waitForFunction(() => /^Draft saved/.test(document.querySelector('#message')?.textContent || ""), null, { timeout: 15000 });
   await page.reload();
   await page.waitForFunction(() => /Resumed your saved draft/.test(document.querySelector('#message')?.textContent || ""), null, { timeout: 15000 });
-  const resumed = await page.evaluate(() => Object.fromEntries(["role", "decision_goal", "asset_type", "observable", "conditions", "source", "sampling", "protocol", "output", "owner", "project_name", "project_modality", "project_task", "project_labels"].map((name) => [name, document.querySelector(`[name="${name}"]`).value])));
+  const resumed = await page.evaluate(() => Object.fromEntries(["role", "decision_goal", "free_assets", "observable", "conditions", "source", "sampling", "protocol", "output", "owner", "project_name", "project_modality", "project_task", "project_labels"].map((name) => [name, document.querySelector(`[name="${name}"]`).value])));
   expect(resumed.project_name === "Browser handoff pump review" && resumed.project_modality === "video" && resumed.project_task === "Identify visible pump leaks" && resumed.project_labels === "leak, seal wear", "project setup values hydrate after a full browser reload", JSON.stringify(resumed));
   expect(resumed.decision_goal === "Prioritize visible leak inspection" && resumed.observable === "Visible moisture around seal" && resumed.source === "Technician-captured video", "wizard decision, evidence, and source values hydrate after reload", JSON.stringify(resumed));
   await page.locator('[data-step="4"]').click();
