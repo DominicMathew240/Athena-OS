@@ -19,6 +19,7 @@ Use Python 3.12–3.14 (Django 6.1's supported range). The project has also been
 python3.13 -m venv .venv-web && source .venv-web/bin/activate
 python -m pip install -r web/requirements.txt numpy   # numpy is only needed by the tests
 export DJANGO_DEBUG=1                                  # development mode: loopback hosts, no HTTPS redirect
+set DJANGO_DEBUG=1                                    # development mode for windows
 python web/manage.py migrate
 python web/manage.py createsuperuser
 python web/manage.py runserver 127.0.0.1:8000
