@@ -30,6 +30,7 @@ OCR_BACKEND = "ocr-trocr"
 RECIPE_DEFAULT_BACKENDS = {
     "handwriting-ocr": OCR_BACKEND,
     "audio-classification": "audio-wav-cnn",
+    "tabular-prediction": "tabular-sklearn",
     "text-classification": "text-sklearn",
     "signal-classification": "signal-sklearn",
 }

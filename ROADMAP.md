@@ -1,5 +1,7 @@
 # Athena OS Open-Source Roadmap
 
+> **14 December 2026** · Use the [master task list for the no-code AI builder](docs/plans/2026-12-14-athena-os-master-task-list.md) for implementation order and acceptance tests. The first pilot combines two photo tools on one picture and sends conflicting or incomplete results to a person for review. Section 9 maps the earlier plans to the new task IDs.
+
 **Release and timing:** no public release date is committed. This roadmap separates the Python developer foundation already present in the tree from the labeling, training, and deployment platform that still needs to be built. A milestone is not complete until its exit gate is demonstrated from a clean install and documented for nontechnical users.
 
 > **17 November 2026 Multimodal Platform Review:** See [`docs/plans/2026-11-17-multimodal-platform-roadmap.md`](docs/plans/2026-11-17-multimodal-platform-roadmap.md) for the updated platform positioning (*Teach AI what matters to your world. No coding required.*), Wave 0–4 delivery sequence, capability priorities (`P0–P3`), reparenting of `T01–T65` under OS Core / Vision Domain Pack, and modality-specific quality gates. **Execution log (2026-11-19):** Wave 0 (OS-CORE-001..006) and the first two Wave 1 slices (OS-AUD-001 audio, OS-OCR-001 handwriting) are merged to main; see the dated note at the head of M3 for exactly what is verified (synthetic) and what is not.

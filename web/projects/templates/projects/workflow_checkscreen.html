@@ -1,0 +1,60 @@
+{% extends "projects/app_base.html" %}{% load static athena_ui %}
+{% block title %}{{ workflow.name }} · Check screen{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'projects/combined-workflow.css' %}">{% endblock %}
+{% block content %}
+<header class="a-pagehead">
+  <div>
+    <p class="a-eyebrow"><b class="a-status-dot" aria-hidden="true"></b> Combined check screen</p>
+    <h1 class="a-h1" data-testid="wf-op-title">{{ workflow.name }}</h1>
+    <p class="a-help">One photo goes to both checks. A person always confirms or reviews the recommendation before acting.</p>
+  </div>
+  <div class="a-pagehead-actions">
+    <a class="a-btn" href="{% url 'review-queue-page' %}" data-testid="wf-op-review-queue">Cases to review</a>
+    <a class="a-btn" href="{% url 'workflow-builder' %}?workflow={{ workflow.id }}">Edit workflow</a>
+  </div>
+</header>
+
+<div id="wf-op-error" class="a-note" role="alert" hidden data-testid="wf-op-error"></div>
+
+<section class="cw-card" data-testid="wf-op-upload-card">
+  <h2 class="a-h2">Check a package photo</h2>
+  <form id="wf-op-form" class="cw-toolbar">
+    <input type="file" id="wf-op-file" accept="image/jpeg,image/png,image/webp" required data-testid="wf-op-file">
+    <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.9rem;">
+      <input type="checkbox" id="wf-op-view-confirmed" checked data-testid="wf-op-view-confirmed">
+      Confirmed clear view of one package and its expected label area
+    </label>
+    <button type="submit" class="a-btn a-btn--primary" data-testid="wf-op-submit">Run both checks</button>
+  </form>
+</section>
+
+<section id="wf-op-result" class="cw-card" style="margin-top:16px;" hidden data-testid="wf-op-result">
+  <div id="wf-op-banner" class="cw-banner" data-testid="wf-op-banner"></div>
+
+  <div class="cw-toolbar" id="wf-op-overlay-toggles" data-testid="wf-op-overlay-toggles"></div>
+
+  <div class="cw-canvas-wrap" id="wf-op-canvas-wrap" hidden>
+    <img id="wf-op-img" alt="Submitted package photo">
+    <svg id="wf-op-svg" class="cw-overlay-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+  </div>
+
+  <div class="cw-grid-2" id="wf-op-steps" data-testid="wf-op-steps"></div>
+
+  <div class="cw-card" id="wf-op-review-bar" data-testid="wf-op-review-bar">
+    <h3 class="a-h3">Human decision</h3>
+    <div class="cw-field">
+      <label for="wf-op-note">Note (required for override or retake)</label>
+      <input type="text" id="wf-op-note" placeholder="e.g. Confirmed dent on top corner, holding package" data-testid="wf-op-note">
+    </div>
+    <div class="cw-toolbar">
+      <button type="button" class="a-btn a-btn--primary" data-case-action="confirm" data-testid="wf-op-confirm">Confirm recommendation</button>
+      <button type="button" class="a-btn" data-case-action="retake" data-testid="wf-op-retake">Request retake</button>
+      <button type="button" class="a-btn" data-case-action="override" data-outcome="overridden_hold" data-testid="wf-op-override-hold">Send for review / Hold</button>
+    </div>
+    <p class="a-help" id="wf-op-review-status" role="status" aria-live="polite"></p>
+  </div>
+</section>
+
+<script id="wf-op-bootstrap" type="application/json">{{ workflow_json|safe }}</script>
+{% endblock %}
+{% block scripts %}<script src="{% static 'projects/workflow-checkscreen.js' %}"></script>{% endblock %}

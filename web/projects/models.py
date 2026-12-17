@@ -37,6 +37,7 @@ class Project(models.Model):
     class Meta:
         ordering = ("-created_at", "-id")
 
+
     def __str__(self) -> str:
         return self.name
 
@@ -152,6 +153,7 @@ class AutoLabelJob(models.Model):
 
     class Meta:
         ordering = ("-created_at", "-id")
+
         constraints = (
             models.UniqueConstraint(
                 fields=("project",),
@@ -482,6 +484,7 @@ class TrainingRun(_GuardedModel):
 
     class Meta:
         ordering = ("-created_at", "-id")
+
         constraints = (
             models.UniqueConstraint(
                 fields=("project",),
@@ -660,6 +663,7 @@ class ObservationRecord(_GuardedModel):
     class Meta:
         ordering = ("-created_at", "-id")
 
+
     def __str__(self) -> str:
         return f"{self.app_id}:{self.status}"
 
@@ -752,6 +756,7 @@ class FeedbackImport(_AppendOnlyModel):
 
     class Meta:
         ordering = ("-created_at", "-id")
+
         constraints = (models.UniqueConstraint(fields=("observation",), name="feedbackimport_one_per_observation"),)
 
     def __str__(self) -> str:
@@ -1035,6 +1040,7 @@ class SourceScaleReference(models.Model):
         ordering = ("-created_at", "-id")
 
 
+
 class Operation(models.Model):
     """A private operation explicitly bound to one site and one source."""
 
@@ -1048,6 +1054,7 @@ class Operation(models.Model):
 
     class Meta:
         ordering = ("-created_at", "-id")
+
 
 
 class SourceViewVersion(_FrozenModel):
@@ -1277,6 +1284,7 @@ class OperationSourceRecording(models.Model):
         ordering = ("-created_at", "-id")
 
 
+
 class OperationExecution(models.Model):
     """One durable request to execute one release bundle against one source recording (T19).
 
@@ -1324,6 +1332,7 @@ class OperationExecution(models.Model):
 
     class Meta:
         ordering = ("-created_at", "-id")
+
         indexes = (models.Index(fields=("status", "created_at")),)
 
     def __str__(self) -> str:
@@ -1491,6 +1500,7 @@ class OperationLearningExample(models.Model):
 
     class Meta:
         ordering = ("-created_at", "-id")
+
         constraints = (
             models.UniqueConstraint(
                 fields=("operation", "content_sha256"),
@@ -1629,6 +1639,7 @@ class Inspection(models.Model):
 
     class Meta:
         ordering = ("-created_at", "-id")
+
         indexes = (models.Index(fields=("created_by", "-created_at")),)
 
     def __str__(self) -> str:
@@ -1757,6 +1768,7 @@ class OperationTrainingJob(_GuardedModel):
 
     class Meta:
         ordering = ("-created_at", "-id")
+
         constraints = (
             models.UniqueConstraint(
                 fields=("operation",),
@@ -1813,3 +1825,382 @@ class DetectorSpecificationRevision(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValueError("Confirmed detector specification revisions cannot be deleted individually.")
+
+
+# --- Combined two-tool workflows, case runs and human review queue (Master Tasks B–D) -------
+
+
+class CombinedWorkflow(models.Model):
+    """Parent workflow combining two independently trained photo tools into one case decision."""
+
+    DRAFT, ACTIVE, NEEDS_RETEST, ARCHIVED = "draft", "active", "needs_retest", "archived"
+    STATUS_CHOICES = [
+        (DRAFT, "Draft"),
+        (ACTIVE, "Active"),
+        (NEEDS_RETEST, "Needs retest"),
+        (ARCHIVED, "Archived"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=120)
+    slug = models.SlugField(max_length=80, unique=True)
+    template_key = models.CharField(max_length=64, default="check-a-package")
+    status = models.CharField(max_length=24, choices=STATUS_CHOICES, default=DRAFT)
+    revision = models.PositiveIntegerField(default=1)
+    # Ordered list of two slot configs; either slot may stay unfinished while in draft.
+    slots = models.JSONField(default=list)
+    rule_config = models.JSONField(default=dict)
+    layout_config = models.JSONField(default=dict)
+    active_version = models.ForeignKey(
+        "WorkflowVersion", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="combined_workflows"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-updated_at", "-id")
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.slug})"
+
+
+class WorkflowVersion(_FrozenModel):
+    """Immutable frozen snapshot of a combined workflow's bindings, thresholds, rule, and layout."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workflow = models.ForeignKey(CombinedWorkflow, on_delete=models.CASCADE, related_name="versions")
+    version = models.PositiveIntegerField()
+    bindings_snapshot = models.JSONField(default=list)
+    rule_snapshot = models.JSONField(default=dict)
+    layout_snapshot = models.JSONField(default=dict)
+    version_sha256 = models.CharField(max_length=64)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_by_snapshot = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    class Meta:
+        ordering = ("-version", "-id")
+        constraints = (
+            models.UniqueConstraint(fields=("workflow", "version"), name="combined_workflow_unique_version"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.workflow.slug} v{self.version}"
+
+
+class WorkflowEvent(_AppendOnlyModel):
+    """Append-only lifecycle trail for a combined workflow (freeze, test pass, activate, rollback)."""
+
+    CREATED = "created"
+    VERSION_FROZEN = "version_frozen"
+    TEST_PASSED = "test_passed"
+    ACTIVATED = "activated"
+    ROLLED_BACK = "rolled_back"
+    INVALIDATED = "invalidated"
+    ARCHIVED = "archived"
+    KIND_CHOICES = [
+        (CREATED, "Created"),
+        (VERSION_FROZEN, "Version frozen"),
+        (TEST_PASSED, "Combined test passed"),
+        (ACTIVATED, "Activated"),
+        (ROLLED_BACK, "Rolled back"),
+        (INVALIDATED, "Invalidated by model change"),
+        (ARCHIVED, "Archived"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workflow = models.ForeignKey(CombinedWorkflow, on_delete=models.CASCADE, related_name="events")
+    workflow_version = models.ForeignKey(
+        WorkflowVersion, null=True, blank=True, on_delete=models.SET_NULL, related_name="events"
+    )
+    kind = models.CharField(max_length=32, choices=KIND_CHOICES)
+    note = models.TextField(blank=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    actor_id_snapshot = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    class Meta:
+        ordering = ("created_at", "id")
+
+
+class CaseRun(_GuardedModel):
+    """One submitted package photo evaluated across both bound tools of a frozen WorkflowVersion."""
+
+    CHECKING, COMPLETED, FAILED, TIMED_OUT = "checking", "completed", "failed", "timed_out"
+    STATUS_CHOICES = [
+        (CHECKING, "Checking"),
+        (COMPLETED, "Completed"),
+        (FAILED, "Failed"),
+        (TIMED_OUT, "Timed out"),
+    ]
+
+    REC_CHECKING = "checking"
+    REC_NO_ISSUE = "no_issue_flagged"
+    REC_NEEDS_REVIEW = "needs_review"
+    REC_TWO_CONCERNS = "two_concerns_flagged"
+    RECOMMENDATION_CHOICES = [
+        (REC_CHECKING, "Checking"),
+        (REC_NO_ISSUE, "No issue flagged"),
+        (REC_NEEDS_REVIEW, "Needs review"),
+        (REC_TWO_CONCERNS, "Two concerns flagged"),
+    ]
+
+    REVIEW_NOT_REQUIRED = "not_required"
+    REVIEW_PENDING = "pending"
+    REVIEW_CLAIMED = "claimed"
+    REVIEW_RESOLVED = "resolved"
+    REVIEW_RETAKE = "retake_requested"
+    REVIEW_STATUS_CHOICES = [
+        (REVIEW_NOT_REQUIRED, "Not required"),
+        (REVIEW_PENDING, "Pending review"),
+        (REVIEW_CLAIMED, "Claimed"),
+        (REVIEW_RESOLVED, "Resolved"),
+        (REVIEW_RETAKE, "Retake requested"),
+    ]
+
+    IMMUTABLE_FIELDS = (
+        "workflow",
+        "workflow_version",
+        "idempotency_key",
+        "is_test_run",
+        "image_key",
+        "image_sha256",
+        "content_type",
+        "size_bytes",
+        "width",
+        "height",
+        "view_confirmed",
+        "input_usable",
+        "created_by",
+    )
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workflow = models.ForeignKey(CombinedWorkflow, on_delete=models.CASCADE, related_name="cases")
+    workflow_version = models.ForeignKey(WorkflowVersion, on_delete=models.RESTRICT, related_name="cases")
+    idempotency_key = models.CharField(max_length=128, blank=True, default="")
+    is_test_run = models.BooleanField(default=False)
+    status = models.CharField(max_length=24, choices=STATUS_CHOICES, default=CHECKING)
+    image_key = models.CharField(max_length=500, blank=True)
+    image_sha256 = models.CharField(max_length=64, blank=True)
+    filename = models.CharField(max_length=255, blank=True)
+    content_type = models.CharField(max_length=32, blank=True)
+    size_bytes = models.PositiveBigIntegerField(default=0)
+    width = models.PositiveIntegerField(default=0)
+    height = models.PositiveIntegerField(default=0)
+    view_confirmed = models.BooleanField(default=True)
+    input_usable = models.BooleanField(default=True)
+    recommendation = models.CharField(max_length=32, choices=RECOMMENDATION_CHOICES, default=REC_CHECKING)
+    reason_codes = models.JSONField(default=list)
+    summary_text = models.TextField(blank=True)
+    decision_snapshot = models.JSONField(default=dict)
+    review_status = models.CharField(max_length=24, choices=REVIEW_STATUS_CHOICES, default=REVIEW_NOT_REQUIRED)
+    review_revision = models.PositiveIntegerField(default=1)
+    claimed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    claimed_at = models.DateTimeField(null=True, blank=True)
+    resolved_outcome = models.CharField(max_length=32, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+
+        constraints = (
+            models.UniqueConstraint(
+                fields=("workflow", "idempotency_key"),
+                condition=~models.Q(idempotency_key=""),
+                name="case_run_unique_idempotency_key",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"Case {self.pk} ({self.recommendation})"
+
+
+class CaseStep(_GuardedModel):
+    """One child tool execution inside a CaseRun, linked to its pinned ObservationRecord."""
+
+    QUEUED, RUNNING, SUCCEEDED, FAILED, TIMED_OUT, STALE = (
+        "queued",
+        "running",
+        "succeeded",
+        "failed",
+        "timed_out",
+        "stale",
+    )
+    STATUS_CHOICES = [
+        (QUEUED, "Queued"),
+        (RUNNING, "Running"),
+        (SUCCEEDED, "Succeeded"),
+        (FAILED, "Failed"),
+        (TIMED_OUT, "Timed out"),
+        (STALE, "Stale"),
+    ]
+
+    OUTCOME_CLEAR, OUTCOME_CONCERN, OUTCOME_UNKNOWN = "clear", "concern", "unknown"
+    OUTCOME_CHOICES = [
+        (OUTCOME_CLEAR, "Clear"),
+        (OUTCOME_CONCERN, "Concern"),
+        (OUTCOME_UNKNOWN, "Unknown"),
+    ]
+
+    IMMUTABLE_FIELDS = (
+        "case_run",
+        "slot_key",
+        "project",
+        "app",
+        "model_version",
+        "binding_snapshot",
+    )
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    case_run = models.ForeignKey(CaseRun, on_delete=models.CASCADE, related_name="steps")
+    slot_key = models.CharField(max_length=64)
+    project = models.ForeignKey(Project, on_delete=models.RESTRICT, related_name="+")
+    app = models.ForeignKey(InferenceApp, on_delete=models.RESTRICT, related_name="+")
+    model_version = models.ForeignKey(ModelVersion, on_delete=models.RESTRICT, related_name="+")
+    observation = models.ForeignKey(
+        ObservationRecord, null=True, blank=True, on_delete=models.SET_NULL, related_name="case_steps"
+    )
+    binding_snapshot = models.JSONField(default=dict)
+    status = models.CharField(max_length=24, choices=STATUS_CHOICES, default=QUEUED)
+    outcome = models.CharField(max_length=24, choices=OUTCOME_CHOICES, default=OUTCOME_UNKNOWN)
+    reason_code = models.CharField(max_length=64, blank=True)
+    reason_text = models.TextField(blank=True)
+    retry_count = models.PositiveIntegerField(default=0)
+    error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = (
+            models.UniqueConstraint(fields=("case_run", "slot_key"), name="case_step_unique_slot"),
+        )
+
+
+class CaseReview(_AppendOnlyModel):
+    """Append-only review and per-tool feedback audit log for a CaseRun."""
+
+    QUEUED = "queued"
+    CLAIMED = "claimed"
+    REASSIGNED = "reassigned"
+    CONFIRMED = "confirmed"
+    OVERRIDDEN = "overridden"
+    RETAKE_REQUESTED = "retake_requested"
+    REOPENED = "reopened"
+    TOOL_FEEDBACK = "tool_feedback"
+    ACTION_CHOICES = [
+        (QUEUED, "Queued for review"),
+        (CLAIMED, "Claimed"),
+        (REASSIGNED, "Reassigned"),
+        (CONFIRMED, "Confirmed"),
+        (OVERRIDDEN, "Overridden"),
+        (RETAKE_REQUESTED, "Retake requested"),
+        (REOPENED, "Reopened"),
+        (TOOL_FEEDBACK, "Tool feedback recorded"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    case_run = models.ForeignKey(CaseRun, on_delete=models.CASCADE, related_name="reviews")
+    action = models.CharField(max_length=32, choices=ACTION_CHOICES)
+    outcome = models.CharField(max_length=32, blank=True)
+    note = models.TextField(blank=True)
+    metadata = models.JSONField(default=dict)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    actor_id_snapshot = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    class Meta:
+        ordering = ("created_at", "id")
+
+
+class SharedPhotoBatch(models.Model):
+    """A shared photo batch reused across two photo projects with group-level split coordination."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workflow = models.ForeignKey(
+        CombinedWorkflow, null=True, blank=True, on_delete=models.SET_NULL, related_name="photo_batches"
+    )
+    name = models.CharField(max_length=120, blank=True)
+    source = models.CharField(max_length=120, blank=True)
+    permission_to_use = models.BooleanField(default=True)
+    split_seed = models.PositiveIntegerField(default=42)
+    group_splits = models.JSONField(default=dict)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+
+# --- P2 Real Sensor Feeds & Readings (Master Tasks G01–G02) ---------------------------------
+
+
+class SensorFeed(models.Model):
+    """Technician-configured sensor source (HTTPS push, MQTT-TLS, or restricted HTTPS polling).
+
+    Raw credentials are NEVER stored here; only a SHA-256 token hash is kept for push verification.
+    """
+
+    PROTO_HTTPS_PUSH = "https_push"
+    PROTO_MQTT_TLS = "mqtt_tls"
+    PROTO_HTTPS_POLL = "https_poll"
+    PROTOCOL_CHOICES = [
+        (PROTO_HTTPS_PUSH, "Authenticated HTTPS push"),
+        (PROTO_MQTT_TLS, "MQTT over TLS"),
+        (PROTO_HTTPS_POLL, "Restricted HTTPS polling"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=120)
+    source_id = models.CharField(max_length=120, unique=True)
+    protocol = models.CharField(max_length=24, choices=PROTOCOL_CHOICES, default=PROTO_HTTPS_PUSH)
+    expected_unit = models.CharField(max_length=32, default="unit")
+    freshness_seconds = models.PositiveIntegerField(default=300)
+    retention_days = models.PositiveIntegerField(default=30)
+    token_sha256 = models.CharField(max_length=64, blank=True)
+    endpoint_url = models.CharField(max_length=500, blank=True)
+    active = models.BooleanField(default=True)
+    last_reading_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name", "id")
+
+
+class SensorReading(models.Model):
+    """One deduplicated, unit-validated real sensor reading (never mixed with Demo data)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    feed = models.ForeignKey(SensorFeed, on_delete=models.CASCADE, related_name="readings")
+    event_id = models.CharField(max_length=128)
+    recorded_at = models.DateTimeField()
+    value = models.FloatField()
+    unit = models.CharField(max_length=32)
+    metadata = models.JSONField(default=dict)
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("recorded_at", "id")
+        constraints = (
+            models.UniqueConstraint(fields=("feed", "event_id"), name="sensor_reading_unique_event"),
+        )

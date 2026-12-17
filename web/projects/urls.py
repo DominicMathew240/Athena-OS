@@ -3,6 +3,7 @@ from django.urls import path
 from . import (
     access_views,
     autolabel_views,
+    combined_views,
     dataset_views,
     detector_discovery_views,
     example_views,
@@ -13,6 +14,7 @@ from . import (
     live_rtsp_views,
     operation_preflight,
     operation_views,
+    p1_p2_views,
     recording_views,
     results_views,
     settings_views,
@@ -255,6 +257,55 @@ urlpatterns = [
     path("api/version", views.api_version, name="version"),
     # What Athena can be asked to learn (the task-recipe registry; any signed-in role can read)
     path("api/recipes", views.api_recipes, name="recipes"),
+    # Server-derived recipe & worker capabilities (Master Task A02)
+    path("api/capabilities", combined_views.api_capabilities, name="api-capabilities"),
+    # Sample labelled package project (Master Task B06)
+    path("api/projects/sample-package", combined_views.api_create_sample_package, name="api-sample-package"),
+    # Combined two-tool workflows, case runs, and human review queue (Master Tasks B–D)
+    path("workflows/builder", combined_views.workflow_builder_page, name="workflow-builder"),
+    path("workflows/<slug:slug>/check", combined_views.workflow_operator_page, name="workflow-checkscreen"),
+    path("review-queue", combined_views.review_queue_page, name="review-queue-page"),
+    path("api/workflows", combined_views.workflow_collection, name="workflow-collection"),
+    path("api/workflows/<uuid:workflow_id>", combined_views.workflow_detail, name="workflow-detail"),
+    path("api/workflows/<uuid:workflow_id>/preview", combined_views.workflow_preview, name="workflow-preview"),
+    path("api/workflows/<uuid:workflow_id>/versions", combined_views.workflow_freeze_version, name="workflow-freeze-version"),
+    path(
+        "api/workflows/<uuid:workflow_id>/versions/<uuid:version_id>/activate",
+        combined_views.workflow_activate_version,
+        name="workflow-activate-version",
+    ),
+    path(
+        "api/workflows/<uuid:workflow_id>/versions/<uuid:version_id>/rollback",
+        combined_views.workflow_rollback_version,
+        name="workflow-rollback-version",
+    ),
+    path("api/workflows/<uuid:workflow_id>/photos/batch", combined_views.workflow_shared_batch, name="workflow-shared-batch"),
+    path("api/workflows/<uuid:workflow_id>/splits", combined_views.workflow_coordinated_splits, name="workflow-splits"),
+    path("api/workflows/<uuid:workflow_id>/teach", combined_views.workflow_teach, name="workflow-teach"),
+    path("api/workflows/<uuid:workflow_id>/results", combined_views.workflow_results, name="workflow-results"),
+    path("api/workflows/<uuid:workflow_id>/cases", combined_views.workflow_cases, name="workflow-cases"),
+    path("api/workflows/<uuid:workflow_id>/cases/<uuid:case_id>", combined_views.workflow_case_detail, name="workflow-case-detail"),
+    path("api/workflows/<uuid:workflow_id>/cases/<uuid:case_id>/image", combined_views.workflow_case_image, name="workflow-case-image"),
+    path("api/workflows/<uuid:workflow_id>/cases/<uuid:case_id>/retry", combined_views.workflow_case_retry, name="workflow-case-retry"),
+    path("api/workflows/<uuid:workflow_id>/cases/<uuid:case_id>/review", combined_views.workflow_case_review, name="workflow-case-review"),
+    path("api/workflows/<uuid:workflow_id>/cases/<uuid:case_id>/feedback", combined_views.workflow_case_feedback, name="workflow-case-feedback"),
+    path("api/review-queue", combined_views.review_queue_list, name="review-queue-list"),
+    # P1 Multimodal runtimes, mixed inputs, and labelled dataset import (F01–F05)
+    path("api/projects/<uuid:project_id>/audio/splits", p1_p2_views.project_audio_splits, name="project-audio-splits"),
+    path("api/projects/<uuid:project_id>/runtime/audio", p1_p2_views.project_audio_predict, name="project-audio-predict"),
+    path("api/projects/<uuid:project_id>/text/mapping", p1_p2_views.project_text_mapping, name="project-text-mapping"),
+    path("api/projects/<uuid:project_id>/runtime/text", p1_p2_views.project_text_predict, name="project-text-predict"),
+    path("api/projects/<uuid:project_id>/tabular/preview", p1_p2_views.project_tabular_preview, name="project-tabular-preview"),
+    path("api/projects/<uuid:project_id>/runtime/tabular", p1_p2_views.project_tabular_predict, name="project-tabular-predict"),
+    path("api/mixed-cases/evaluate", p1_p2_views.api_mixed_case_evaluate, name="api-mixed-case-evaluate"),
+    path("api/projects/<uuid:project_id>/datasets/import", p1_p2_views.project_labelled_import, name="project-labelled-import"),
+    path("api/fixtures/<slug:recipe_key>", p1_p2_views.api_task_fixtures, name="api-task-fixtures"),
+    # P2 Sensors, signals, audit export, and Research joint-vs-composed harness (G01–G07)
+    path("api/sensors/feeds", p1_p2_views.api_sensor_feeds, name="api-sensor-feeds"),
+    path("api/sensors/ingest", p1_p2_views.api_sensor_ingest, name="api-sensor-ingest"),
+    path("api/signals/windows", p1_p2_views.api_signal_windows, name="api-signal-windows"),
+    path("api/audit/export", p1_p2_views.api_audit_export, name="api-audit-export"),
+    path("api/research/joint-experiment", p1_p2_views.api_joint_experiment, name="api-joint-experiment"),
     # Who holds which role (administrators only): the screen, the people, and the record of changes
     path("access", access_views.access_page, name="access-page"),
     path("api/access", access_views.access_overview, name="access-overview"),
@@ -275,6 +326,11 @@ urlpatterns = [
         "api/projects/<uuid:project_id>/assets/<uuid:asset_id>/negative",
         views.project_asset_negative,
         name="project-asset-negative",
+    ),
+    path(
+        "api/projects/<uuid:project_id>/assets/<uuid:asset_id>/unclear",
+        views.project_asset_unclear,
+        name="project-asset-unclear",
     ),
     path(
         "api/projects/<uuid:project_id>/assets/<uuid:asset_id>/content",

@@ -102,17 +102,29 @@ class Analysis:
 _clock = time.monotonic  # replaced in tests: the budget of ``analyse(file_check=<seconds>)`` is wall-clock time
 
 
+def _excluded_training_asset_ids(project: Project) -> set:
+    """IDs of assets marked unclear ('Can't tell') or reserved in final_holdout.
+
+    Uses positive .filter() queries instead of .exclude(metadata__...) so SQLite's
+    JSON_EXTRACT NULL semantics never exclude normal assets lacking those keys.
+    """
+    unclear = set(project.assets.filter(metadata__unclear=True).values_list("id", flat=True))
+    holdout = set(project.assets.filter(metadata__coordinated_split="final_holdout").values_list("id", flat=True))
+    return unclear | holdout
+
+
 def accepted_boxes(project: Project):
     """The one query for "the accepted boxes of this project": oldest first, each with its picture already loaded.
 
     A queryset (nothing is read until the caller does), so the fingerprint can ask for plain columns and
     :func:`analyse` and the data-health check can ask for whole rows from the same definition.
+    Unclear ("Can't tell") photos and reserved final_holdout cases are always kept out of training.
     """
-    return (
-        BoxAnnotation.objects.filter(asset__project=project, status=ACCEPTED)
-        .order_by("id")
-        .select_related("asset")
-    )
+    qs = BoxAnnotation.objects.filter(asset__project=project, status=ACCEPTED)
+    excluded = _excluded_training_asset_ids(project)
+    if excluded:
+        qs = qs.exclude(asset_id__in=excluded)
+    return qs.order_by("id").select_related("asset")
 
 
 def content_fingerprint(project: Project) -> str:
@@ -127,11 +139,11 @@ def content_fingerprint(project: Project) -> str:
     digest = hashlib.sha256()
     for row in rows:
         digest.update(repr(row).encode())
-    for neg_id, neg_sha in (
-        project.assets.filter(metadata__verified_negative=True)
-        .order_by("id")
-        .values_list("id", "sha256")
-    ):
+    excluded = _excluded_training_asset_ids(project)
+    neg_qs = project.assets.filter(metadata__verified_negative=True)
+    if excluded:
+        neg_qs = neg_qs.exclude(id__in=excluded)
+    for neg_id, neg_sha in neg_qs.order_by("id").values_list("id", "sha256"):
         digest.update(repr(("neg", neg_id, neg_sha)).encode())
     return digest.hexdigest()
 
@@ -181,7 +193,11 @@ def analyse(
     for box in accepted:
         assets.setdefault(box.asset_id, box.asset)
     if accepted:
-        for neg in project.assets.filter(metadata__verified_negative=True).order_by("id"):
+        excluded = _excluded_training_asset_ids(project)
+        neg_qs = project.assets.filter(metadata__verified_negative=True)
+        if excluded:
+            neg_qs = neg_qs.exclude(id__in=excluded)
+        for neg in neg_qs.order_by("id"):
             assets.setdefault(neg.id, neg)
     images_total = project.assets.count()
     suggested = BoxAnnotation.objects.filter(asset__project=project, status=SUGGESTED).count()

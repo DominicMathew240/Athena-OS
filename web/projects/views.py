@@ -643,9 +643,43 @@ def project_asset_negative(request: HttpRequest, project_id, asset_id) -> JsonRe
     if want:
         meta["verified_negative"] = True
         meta["verified_negative_by"] = f"u{request.user.pk}"
+        meta.pop("unclear", None)
+        meta.pop("unclear_reason", None)
+        meta.pop("unclear_by", None)
     else:
         meta.pop("verified_negative", None)
         meta.pop("verified_negative_by", None)
+    asset.metadata = meta
+    asset.save(update_fields=["metadata"])
+    annotated = _assets_with_counts(project).get(id=asset.id)
+    return JsonResponse({"asset": _asset_data(annotated)})
+
+
+@access(POST="label")
+@require_http_methods(["POST"])
+def project_asset_unclear(request: HttpRequest, project_id, asset_id) -> JsonResponse:
+    """Mark or unmark a photo as 'Can't tell' (unclear view) so it stays out of training (Master Task B02)."""
+    project = get_object_or_404(Project, id=project_id, modality="image")
+    asset = get_object_or_404(Asset, id=asset_id, project=project)
+    try:
+        payload = _read_annotation_json(request)
+        if not set(payload.keys()).issubset({"unclear", "reason"}) or type(payload.get("unclear")) is not bool:
+            raise ValueError("Provide unclear as true or false (and optional plain-text reason).")
+    except (TypeError, ValueError) as error:
+        return JsonResponse({"error": str(error)}, status=400)
+    want = payload["unclear"]
+    reason = str(payload.get("reason") or "").strip()[:240]
+    meta = dict(asset.metadata or {})
+    if want:
+        meta["unclear"] = True
+        meta["unclear_reason"] = reason or "Marked as Can't tell"
+        meta["unclear_by"] = f"u{request.user.pk}"
+        meta.pop("verified_negative", None)
+        meta.pop("verified_negative_by", None)
+    else:
+        meta.pop("unclear", None)
+        meta.pop("unclear_reason", None)
+        meta.pop("unclear_by", None)
     asset.metadata = meta
     asset.save(update_fields=["metadata"])
     annotated = _assets_with_counts(project).get(id=asset.id)

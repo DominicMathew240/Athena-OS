@@ -1,0 +1,27 @@
+{% extends "projects/app_base.html" %}{% load static athena_ui %}
+{% block title %}Cases to review{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'projects/combined-workflow.css' %}">{% endblock %}
+{% block content %}
+<header class="a-pagehead">
+  <div>
+    <p class="a-eyebrow"><b class="a-status-dot" aria-hidden="true"></b> Human review queue</p>
+    <h1 class="a-h1">Cases to review</h1>
+    <p class="a-help">Mixed, incomplete, failed, or uncertain results land here once. Confirming or holding a package stays separate from telling a tool it was wrong.</p>
+  </div>
+  <div class="a-pagehead-actions">
+    <a class="a-btn a-btn--primary" href="{% url 'workflow-builder' %}">Check a package</a>
+  </div>
+</header>
+
+<div class="cw-toolbar" style="margin-bottom:16px;" role="tablist" aria-label="Filter review queue" data-testid="rq-filters">
+  <button type="button" class="a-btn a-btn--primary" data-rq-filter="open" data-testid="rq-filter-open">Open (<span id="rq-count-open">0</span>)</button>
+  <button type="button" class="a-btn" data-rq-filter="retake_requested" data-testid="rq-filter-retake">Retake requested (<span id="rq-count-retake">0</span>)</button>
+  <button type="button" class="a-btn" data-rq-filter="resolved" data-testid="rq-filter-resolved">Resolved (<span id="rq-count-resolved">0</span>)</button>
+</div>
+
+<div id="rq-error" class="a-note" role="alert" hidden data-testid="rq-error"></div>
+<div id="rq-list" style="display:flex;flex-direction:column;gap:14px;" data-testid="rq-list">
+  <p class="a-help">Loading review queue…</p>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'projects/review-queue.js' %}"></script>{% endblock %}

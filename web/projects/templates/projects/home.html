@@ -7,7 +7,9 @@
     <h1 class="a-h1">What do you want to check today?</h1>
   </div>
   <div class="a-pagehead-actions">
-    <a class="a-btn a-btn--primary" href="{% url 'detector-discovery' %}" data-testid="home-create-tool-link">{% icon "plus" 18 %}Create a tool</a>
+    <a class="a-btn a-btn--primary" href="{% url 'workflow-builder' %}" data-testid="home-combined-builder-link">{% icon "sparkle" 18 %}Check a package</a>
+    <a class="a-btn" href="{% url 'detector-discovery' %}" data-testid="home-create-tool-link">{% icon "plus" 18 %}Create a tool</a>
+    <a class="a-btn" href="{% url 'review-queue-page' %}" id="home-review-queue-btn" data-testid="home-review-queue-link" hidden>{% icon "shield" 18 %}Cases to review (<span id="home-review-queue-count">0</span>)</a>
     <a class="a-btn" href="{% url 'operations-page' %}">People counting drafts</a>
     <a class="a-btn" href="{% url 'docs-page' %}" data-testid="home-docs-link">{% icon "book" 18 %}Step-by-step guide</a>
     <a class="a-btn" href="{% url 'inspections-page' %}" data-testid="home-all-inspections-link">{% icon "list" 18 %}All inspections</a>
@@ -104,27 +106,28 @@
   {% include "projects/components/_section_head.html" with eyebrow_num="03" eyebrow="ATHENA OS · NEW MODEL" title="What do you want Athena to learn?" heading_id="new-model-heading" link_url=detectors_url link_label="Open custom projects" link_testid="home-open-detectors" %}
   <div class="a-card outcome-shell">
     <div class="outcome-tabs" id="home-outcome-tabs" role="tablist" aria-label="What do you want Athena to learn?">
-      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-vision" aria-selected="false" tabindex="-1" data-outcome="vision" data-testid="home-outcome-vision">{% icon "image" 16 %}<span>Recognize objects in pictures</span></button>
-      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-audio" aria-selected="true" tabindex="0" data-outcome="audio" data-testid="home-outcome-audio">{% icon "volume" 16 %}<span>Recognize sounds or equipment faults</span></button>
-      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-ocr" aria-selected="false" tabindex="-1" data-outcome="ocr" data-testid="home-outcome-ocr">{% icon "file-text" 16 %}<span>Read handwriting</span></button>
-      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-documents" aria-selected="false" tabindex="-1" data-outcome="documents" data-testid="home-outcome-documents">{% icon "book" 16 %}<span>Understand documents</span></button>
-      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-movements" aria-selected="false" tabindex="-1" data-outcome="movements" data-testid="home-outcome-movements">{% icon "activity" 16 %}<span>Recognize movements</span></button>
+      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-vision" aria-selected="true" tabindex="0" data-outcome="vision" data-testid="home-outcome-vision">{% icon "image" 16 %}<span>Recognize objects in pictures</span></button>
+      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-audio" aria-selected="false" tabindex="-1" data-outcome="audio" data-testid="home-outcome-audio">{% icon "volume" 16 %}<span>Recognize sounds or equipment faults</span></button>
+      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-text" aria-selected="false" tabindex="-1" data-outcome="text" data-testid="home-outcome-text">{% icon "file-text" 16 %}<span>Sort messages by topic</span></button>
       <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-spreadsheets" aria-selected="false" tabindex="-1" data-outcome="spreadsheets" data-testid="home-outcome-spreadsheets">{% icon "table" 16 %}<span>Predict from spreadsheets</span></button>
+      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-ocr" aria-selected="false" tabindex="-1" data-outcome="ocr" data-testid="home-outcome-ocr">{% icon "file-text" 16 %}<span>Read handwriting</span></button>
+      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-documents" aria-selected="false" tabindex="-1" data-outcome="documents" data-testid="home-outcome-documents">{% icon "book" 16 %}<span>Check document fields</span></button>
       <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-signals" aria-selected="false" tabindex="-1" data-outcome="signals" data-testid="home-outcome-signals">{% icon "activity" 16 %}<span>Tell signal patterns apart</span></button>
+      <button type="button" role="tab" class="outcome-tab" id="home-outcome-tab-movements" aria-selected="false" tabindex="-1" data-outcome="movements" data-testid="home-outcome-movements">{% icon "activity" 16 %}<span>Recognize movements</span></button>
     </div>
-    <div class="outcome-panel" id="home-outcome-panel" role="tabpanel" aria-labelledby="home-outcome-tab-audio" tabindex="0" data-testid="home-outcome-card">
+    <div class="outcome-panel" id="home-outcome-panel" role="tabpanel" aria-labelledby="home-outcome-tab-vision" tabindex="0" data-testid="home-outcome-card">
       <div class="outcome-head">
         <div>
-          <span class="a-tag" id="home-outcome-status">Available now in custom projects</span>
-          <h3 class="a-h2" id="home-outcome-title">Acoustic Event Detection</h3>
+          <span class="a-tag" id="home-outcome-status">Checking live status…</span>
+          <h3 class="a-h2" id="home-outcome-title">Object &amp; Defect Detection</h3>
         </div>
-        <a class="a-btn a-btn--primary" id="home-outcome-cta" href="{% url 'dashboard' %}?recipe=audio" data-testid="home-outcome-explore">Explore this training workflow{% icon "arrow" 16 %}</a>
+        <a class="a-btn a-btn--primary" id="home-outcome-cta" href="{% url 'workflow-builder' %}" data-testid="home-outcome-explore">Create a tool{% icon "arrow" 16 %}</a>
       </div>
-      <p class="outcome-summary" id="home-outcome-summary">Upload recordings of a healthy motor and known faults. Athena learns to classify characteristic sounds or flag unusual sounds against a normal baseline.</p>
+      <p class="outcome-summary" id="home-outcome-summary">Label equipment, parts or surface defects in your pictures, combine two photo checks into one decision, teach a detector on your hardware and publish a check screen.</p>
       <dl class="outcome-specs">
-        <div><dt>Data needed</dt><dd id="home-outcome-data">WAV recordings + event labels</dd></div>
-        <div><dt>How Athena will check quality</dt><dd id="home-outcome-quality">Missed sound events and false alarms</dd></div>
-        <div><dt>Guided steps</dt><dd id="home-outcome-steps">Choose a goal · Add examples · Teach with labels · Train · Check on held-out examples · Use and improve</dd></div>
+        <div><dt>Data needed</dt><dd id="home-outcome-data">JPEG, PNG or WebP pictures + boxes</dd></div>
+        <div><dt>How Athena will check quality</dt><dd id="home-outcome-quality">Found vs missed items and false alarms on held-out pictures</dd></div>
+        <div><dt>Guided steps</dt><dd id="home-outcome-steps">Build · Examples · Teach · Test · Use</dd></div>
       </dl>
     </div>
   </div>

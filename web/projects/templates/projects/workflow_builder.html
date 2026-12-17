@@ -1,0 +1,147 @@
+{% extends "projects/app_base.html" %}{% load static athena_ui %}
+{% block title %}Check a package · Workflow Builder{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'projects/combined-workflow.css' %}">{% endblock %}
+{% block content %}
+<header class="a-pagehead">
+  <div>
+    <p class="a-eyebrow"><b class="a-status-dot" aria-hidden="true"></b> Combined photo workflow</p>
+    <h1 class="a-h1" id="cw-heading">What should Athena check?</h1>
+    <p class="a-help" id="cw-save-status" role="status" aria-live="polite" data-testid="cw-save-status">Ready to build your package check.</p>
+  </div>
+  <div class="a-pagehead-actions">
+    <button type="button" class="a-btn" id="cw-load-sample-btn" data-testid="cw-load-sample-btn">Load sample project</button>
+    <a class="a-btn" href="{% url 'review-queue-page' %}" data-testid="cw-open-review-queue">Cases to review</a>
+    <a class="a-btn" href="{% url 'dashboard' %}">My tools</a>
+  </div>
+</header>
+
+<nav class="cw-stepper" aria-label="Builder stages" data-testid="cw-stepper">
+  <button type="button" class="cw-step-btn" data-stage="build" aria-current="step" data-testid="cw-stage-build"><span class="cw-step-num">1</span>Build</button>
+  <button type="button" class="cw-step-btn" data-stage="examples" data-testid="cw-stage-examples"><span class="cw-step-num">2</span>Examples</button>
+  <button type="button" class="cw-step-btn" data-stage="teach" data-testid="cw-stage-teach"><span class="cw-step-num">3</span>Teach</button>
+  <button type="button" class="cw-step-btn" data-stage="test" data-testid="cw-stage-test"><span class="cw-step-num">4</span>Test</button>
+  <button type="button" class="cw-step-btn" data-stage="use" data-testid="cw-stage-use"><span class="cw-step-num">5</span>Use</button>
+</nav>
+
+<div id="cw-error-banner" class="a-note" role="alert" hidden data-testid="cw-error-banner"></div>
+
+<!-- STAGE 1: BUILD -->
+<section id="cw-panel-build" class="cw-card" data-stage-panel="build" data-testid="cw-panel-build">
+  <div class="cw-card-head">
+    <div>
+      <h2 class="a-h2">Check a package</h2>
+      <p class="a-help">Combine two photo checks into one recommendation. Mixed or uncertain results always go to a person for review.</p>
+    </div>
+    <div class="cw-toolbar">
+      <button type="button" class="a-btn a-btn--primary" id="cw-save-draft-btn" data-testid="cw-save-draft-btn">Save &amp; continue to Examples</button>
+    </div>
+  </div>
+
+  <div class="cw-field">
+    <label for="cw-name">Workflow name</label>
+    <input type="text" id="cw-name" value="Check a package" maxlength="120" data-testid="cw-name-input">
+  </div>
+
+  <div class="cw-grid-2" id="cw-slots-container" data-testid="cw-slots-container">
+    <!-- Rendered dynamically by workflow-builder.js with keyboard-accessible Move/Replace/Mode controls -->
+  </div>
+
+  <div class="a-note" role="note">
+    <p><strong>Decision rule:</strong> Both clear → <em>No issue flagged</em> (human confirmation required). Both flag → <em>Two concerns flagged</em>. Mixed, missing, or uncertain → <em>Needs review</em> in the human review queue.</p>
+  </div>
+</section>
+
+<!-- STAGE 2: EXAMPLES -->
+<section id="cw-panel-examples" class="cw-card" data-stage-panel="examples" hidden data-testid="cw-panel-examples">
+  <div class="cw-card-head">
+    <div>
+      <h2 class="a-h2">Shared photo tray</h2>
+      <p class="a-help">Upload one batch of package photos once. Both checks share the photos while keeping their answers separate.</p>
+    </div>
+    <div class="cw-toolbar">
+      <button type="button" class="a-btn" id="cw-split-btn" data-testid="cw-split-btn">Build coordinated splits</button>
+      <button type="button" class="a-btn a-btn--primary" id="cw-to-teach-btn" data-testid="cw-to-teach-btn">Continue to Teach</button>
+    </div>
+  </div>
+
+  <div class="cw-toolbar" role="tablist" aria-label="Select check for worked example">
+    <button type="button" class="a-btn" data-example-slot="0" aria-pressed="true" id="cw-example-tab-0">Find damage</button>
+    <button type="button" class="a-btn" data-example-slot="1" aria-pressed="false" id="cw-example-tab-1">Check for a label</button>
+  </div>
+
+  <div class="a-note" id="cw-worked-example" data-testid="cw-worked-example">
+    <strong id="cw-worked-prompt">Where is the damage?</strong>
+    <p id="cw-worked-hint">Draw a box around dents, tears, or crushed corners. Mark intact packages as No damage seen, or Can’t tell if the view is unclear.</p>
+  </div>
+
+  <div class="cw-dropzone" id="cw-batch-dropzone" tabindex="0" role="button" aria-label="Upload package photos" data-testid="cw-batch-dropzone">
+    <p><strong>Drop package photos here</strong> or click to choose JPEG, PNG, or WebP files.</p>
+    <input type="file" id="cw-batch-input" accept="image/jpeg,image/png,image/webp" multiple hidden data-testid="cw-batch-input">
+    <label style="display:inline-flex;align-items:center;gap:6px;margin-top:10px;font-size:0.88rem;">
+      <input type="checkbox" id="cw-permission-check" checked data-testid="cw-permission-check">
+      I have permission to use these photos for teaching
+    </label>
+  </div>
+
+  <div id="cw-batch-result" class="a-help" role="status" aria-live="polite" data-testid="cw-batch-result"></div>
+  <div id="cw-split-result" class="a-help" role="status" aria-live="polite" data-testid="cw-split-result"></div>
+  <div id="cw-batch-thumbs" class="cw-thumbs" data-testid="cw-batch-thumbs"></div>
+</section>
+
+<!-- STAGE 3: TEACH -->
+<section id="cw-panel-teach" class="cw-card" data-stage-panel="teach" hidden data-testid="cw-panel-teach">
+  <div class="cw-card-head">
+    <div>
+      <h2 class="a-h2">Teach Athena</h2>
+      <p class="a-help">Reused approved tools skip training. New tools freeze their reviewed examples (excluding unclear photos and the final holdout set) and start teaching.</p>
+    </div>
+    <div class="cw-toolbar">
+      <button type="button" class="a-btn a-btn--primary" id="cw-teach-btn" data-testid="cw-teach-btn">Teach Athena</button>
+      <button type="button" class="a-btn" id="cw-to-test-btn" data-testid="cw-to-test-btn">Continue to Test</button>
+    </div>
+  </div>
+  <div id="cw-teach-status" class="cw-grid-2" data-testid="cw-teach-status"></div>
+</section>
+
+<!-- STAGE 4: TEST -->
+<section id="cw-panel-test" class="cw-card" data-stage-panel="test" hidden data-testid="cw-panel-test">
+  <div class="cw-card-head">
+    <div>
+      <h2 class="a-h2">Test both checks together</h2>
+      <p class="a-help">Freeze the pair into a version, upload one fresh package photo, inspect both overlays separately, and activate when ready.</p>
+    </div>
+    <div class="cw-toolbar">
+      <button type="button" class="a-btn" id="cw-freeze-btn" data-testid="cw-freeze-btn">Freeze version</button>
+      <button type="button" class="a-btn a-btn--primary" id="cw-activate-btn" data-testid="cw-activate-btn">Activate for operators</button>
+    </div>
+  </div>
+
+  <div id="cw-version-info" class="a-help" data-testid="cw-version-info">No frozen version yet.</div>
+
+  <form id="cw-test-form" class="cw-toolbar" data-testid="cw-test-form">
+    <input type="file" id="cw-test-file" accept="image/jpeg,image/png,image/webp" data-testid="cw-test-file">
+    <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.88rem;">
+      <input type="checkbox" id="cw-test-view-confirmed" checked>
+      Confirmed clear view of one package &amp; label area
+    </label>
+    <button type="submit" class="a-btn a-btn--primary" data-testid="cw-run-test-btn">Run combined test</button>
+  </form>
+
+  <div id="cw-test-output" hidden data-testid="cw-test-output"></div>
+</section>
+
+<!-- STAGE 5: USE -->
+<section id="cw-panel-use" class="cw-card" data-stage-panel="use" hidden data-testid="cw-panel-use">
+  <div class="cw-card-head">
+    <div>
+      <h2 class="a-h2">Operator check screen</h2>
+      <p class="a-help">Preview matches the operator screen. Hiding or reordering cards cannot disable a check, evidence, or human review.</p>
+    </div>
+    <div class="cw-toolbar">
+      <a class="a-btn a-btn--primary" id="cw-open-operator-link" href="#" data-testid="cw-open-operator-link">Open check screen</a>
+    </div>
+  </div>
+  <div id="cw-preview-container" class="cw-grid-2" data-testid="cw-preview-container"></div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{% static 'projects/workflow-builder.js' %}"></script>{% endblock %}

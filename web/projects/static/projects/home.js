@@ -48,13 +48,22 @@
 
   const HOME_OUTCOMES = {
     vision: {
-      status: "Available now in custom projects",
+      status: "Checking live status…",
       title: "Object & Defect Detection",
-      summary: "Label equipment, parts or surface defects in your pictures, freeze a training set, teach a detector on your hardware and publish a check screen.",
+      summary: "Label equipment, parts or surface defects in your pictures, combine two photo checks into one decision, teach a detector on your hardware and publish a check screen.",
       data: "JPEG, PNG or WebP pictures + boxes",
       quality: "Found vs missed items and false alarms on held-out pictures",
-      steps: "Choose a goal · Add pictures · Draw and review boxes · Teach · Check results · Use and improve",
-      href: "/detectors?recipe=vision"
+      steps: "Build · Examples · Teach · Test · Use",
+      href: "/workflows/builder"
+    },
+    text: {
+      status: "Checking live status…",
+      title: "Sort Messages by Topic",
+      summary: "Upload a CSV of short messages and their labels. Athena learns to sort new messages into your categories and tests on unseen messages.",
+      data: "CSV with text and label columns",
+      quality: "Accuracy and confused categories on unseen messages",
+      steps: "Build · Examples · Teach · Test · Use",
+      href: "/detectors?recipe=text-classification"
     },
     audio: {
       status: "Available now in custom projects",
@@ -159,20 +168,36 @@
     const OUTCOME_RECIPES = {
       vision: "vision-detection",
       audio: "audio-classification",
+      text: "text-classification",
       ocr: "handwriting-ocr",
       documents: "document-fields",
       spreadsheets: "tabular-prediction",
       signals: "signal-classification"
     };
-    api("/api/recipes").then(body => {
-      const byKey = new Map((body.recipes || []).map(r => [r.key, r]));
+    api("/api/capabilities").then(body => {
+      const byKey = body.by_key || {};
+      const pending = Number(body.pending_review_count || 0);
+      if (pending > 0) {
+        const homeBtn = document.getElementById("home-review-queue-btn");
+        const homeCount = document.getElementById("home-review-queue-count");
+        if (homeBtn && homeCount) {
+          homeCount.textContent = String(pending);
+          homeBtn.hidden = false;
+        }
+        const sbCount = document.getElementById("sb-review-count");
+        if (sbCount) {
+          sbCount.textContent = String(pending);
+          sbCount.hidden = false;
+        }
+      }
       Object.entries(OUTCOME_RECIPES).forEach(([outcomeKey, recipeKey]) => {
-        const recipe = byKey.get(recipeKey);
+        const cap = byKey[recipeKey];
         const entry = HOME_OUTCOMES[outcomeKey];
-        if (!recipe || !entry) return;
-        entry.status = recipe.available
-          ? "Available now in custom projects"
-          : (recipe.unavailable_reason || "Coming soon");
+        if (!cap || !entry) return;
+        entry.status = cap.explanation || (cap.available ? "Ready" : "Coming soon");
+        if (cap.next_action && cap.next_action.href) {
+          entry.href = cap.next_action.href;
+        }
       });
       const activeTab = tabs.find(t => t.getAttribute("aria-selected") === "true");
       if (activeTab) selectOutcome(activeTab.dataset.outcome, false);
@@ -184,7 +209,34 @@
     const resumeTitle = document.getElementById("home-resume-title");
     const resumeDetail = document.getElementById("home-resume-detail");
     const resumeLink = document.getElementById("home-resume-link");
-    Promise.allSettled([api("/api/detector-discovery/drafts"), api("/api/projects")]).then(([draftRes, projRes]) => {
+    const UNIT_LABELS = {
+      "vision-detection": ["photo", "photos"],
+      "audio-classification": ["sound clip", "sound clips"],
+      "text-classification": ["message", "messages"],
+      "tabular-prediction": ["row", "rows"],
+      "handwriting-ocr": ["page", "pages"],
+      "signal-classification": ["series", "series"],
+      "document-fields": ["record", "records"]
+    };
+    Promise.allSettled([
+      api("/api/workflows"),
+      api("/api/detector-discovery/drafts"),
+      api("/api/projects")
+    ]).then(([wfRes, draftRes, projRes]) => {
+      const workflows = wfRes.status === "fulfilled" ? (wfRes.value.workflows || []) : [];
+      if (workflows.length) {
+        const wf = workflows[0];
+        resumeTitle.textContent = `Continue workflow: ${wf.name}`;
+        resumeDetail.textContent = wf.status === "active"
+          ? "Active two-tool check screen. Open the check screen or edit the workflow."
+          : "Draft two-tool workflow. Pick up at Build, Examples, Teach, Test, or Use.";
+        resumeLink.href = wf.status === "active"
+          ? `/workflows/${encodeURIComponent(wf.slug)}/check`
+          : `/workflows/builder?workflow=${encodeURIComponent(wf.id)}`;
+        resumeLink.textContent = wf.status === "active" ? "Open check screen" : "Continue workflow";
+        resumeCard.hidden = false;
+        return;
+      }
       const drafts = draftRes.status === "fulfilled" ? (draftRes.value.drafts || []) : [];
       const editing = drafts.find(d => d.status === "editing");
       const projects = projRes.status === "fulfilled" ? (projRes.value.projects || []) : [];
@@ -201,8 +253,10 @@
       }
       if (projects.length) {
         const latest = projects[0];
+        const count = Number(latest.image_count || 0);
+        const [sing, plur] = UNIT_LABELS[latest.recipe] || ["example", "examples"];
         resumeTitle.textContent = `Resume tool: ${latest.name}`;
-        resumeDetail.textContent = `${latest.task || "Custom tool"} · ${latest.image_count || 0} examples added.`;
+        resumeDetail.textContent = `${latest.task || "Custom tool"} · ${count} ${count === 1 ? sing : plur} added.`;
         resumeLink.href = `/detectors#project=${encodeURIComponent(latest.id)}`;
         resumeLink.textContent = "Open tool";
         resumeCard.hidden = false;
